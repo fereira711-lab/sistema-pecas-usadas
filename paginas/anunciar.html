@@ -62,11 +62,24 @@
         <div class="field-grid" id="camposObrigatorios"></div>
       </section>
 
+      <section class="card" aria-labelledby="tituloPublicacaoDados">
+        <h2 class="card__title" id="tituloPublicacaoDados">Anúncio</h2>
+        <div class="field">
+          <label class="field__label" for="tipoAnuncio">Tipo de anúncio</label>
+          <select id="tipoAnuncio" class="select"><option value="">Escolha a categoria primeiro</option></select>
+        </div>
+        <div class="field">
+          <label class="field__label" for="descricaoAnuncio">Descrição</label>
+          <textarea id="descricaoAnuncio" class="input" rows="5" maxlength="5000"></textarea>
+        </div>
+      </section>
+
       <section class="card" aria-labelledby="tituloConferencia">
         <h2 class="card__title" id="tituloConferencia">Conferência</h2>
         <p><span id="situacaoPreparo" class="pill pill--warning">Incompleto</span></p>
         <ul id="listaPendencias"></ul>
-        <p class="card__subtitle">Nada é enviado ao Mercado Livre nesta tela: ela só consulta a categoria e confere os dados.</p>
+        <p><button type="button" id="botaoPublicar" class="btn btn--primary" disabled>Publicar na conta de teste</button></p>
+        <div id="resultadoPublicacao" role="status"></div>
       </section>
     </div>
   </main>
@@ -75,9 +88,9 @@
   <script src="../js/supabase-config.js?v=6"></script>
   <script src="../js/auth.js?v=6"></script>
   <script src="../js/moeda-utils.js?v=2"></script>
-  <script src="../js/supabase-service.js?v=38"></script>
-  <script src="../js/ml-anuncio-regras.js?v=1"></script>
-  <script src="../js/anunciar.js?v=1"></script>
+  <script src="../js/supabase-service.js?v=39"></script>
+  <script src="../js/ml-anuncio-regras.js?v=2"></script>
+  <script src="../js/anunciar.js?v=3"></script>
   <script src="../js/sidebar.js?v=16"></script>
 </body>
 </html>

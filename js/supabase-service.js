@@ -1456,6 +1456,20 @@
     throw new Error(detalhe?.erro || "Não foi possível falar com o servidor.");
   }
 
+  // Envio ativo da peça no Mercado Livre (publicado ou aguardando conferência). Só leitura.
+  async function buscarAnuncioDaPeca(pecaId) {
+    const cliente = obterCliente();
+    if (!cliente) return null;
+
+    const { data, error } = await cliente.from("ml_anuncios")
+      .select("estado, item_id, link")
+      .eq("peca_id", pecaId)
+      .in("estado", ["enviando", "publicado", "sem_resposta"])
+      .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
   // Grava só a foto, sem regravar os outros dados da peça.
   async function definirImagemPeca(pecaId, imagemUrl) {
     const cliente = obterCliente();
@@ -1481,6 +1495,7 @@
     chamarFuncao,
     definirCondicaoPeca,
     definirImagemPeca,
+    buscarAnuncioDaPeca,
     listarOrigens,
     buscarOrigemPorId,
     listarPecas,

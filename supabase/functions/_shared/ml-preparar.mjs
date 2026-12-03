@@ -2,6 +2,9 @@
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 
 const CATEGORIA_VALIDA = /^MLB\d+$/;
+// O painel do vendedor trava o título em 60 caracteres, mesmo quando a categoria informa mais (visto na Vitrine).
+const MAX_TITULO_PAINEL = 60;
+const TIPOS_ANUNCIO = { gold_pro: "Premium", gold_special: "Clássico", free: "Grátis" };
 
 function texto(valor) {
   return typeof valor === "string" ? valor.trim() : "";
@@ -53,14 +56,21 @@ export function lerAtributos(lista) {
   return { condicoes, obrigatorios };
 }
 
-async function detalharCategoria(ler, categoriaId) {
-  const [categoria, atributos] = await Promise.all([
+export async function detalharCategoria(ler, categoriaId, contaId) {
+  const [categoria, atributos, tipos] = await Promise.all([
     ler(`/categories/${categoriaId}`),
-    ler(`/categories/${categoriaId}/attributes`)
+    ler(`/categories/${categoriaId}/attributes`),
+    ler(`/users/${contaId}/available_listing_types?category_id=${categoriaId}`)
   ]);
   if (categoria.status !== 200 || !categoria.corpo) return falhaDoMercadoLivre(categoria.status);
   if (atributos.status !== 200 || !Array.isArray(atributos.corpo)) return falhaDoMercadoLivre(atributos.status);
 
+  if (tipos.status !== 200 || !Array.isArray(tipos.corpo?.available)) return falhaDoMercadoLivre(tipos.status);
+
+  const tiposAnuncio = tipos.corpo.available
+    .map(item => texto(item?.id))
+    .filter(id => TIPOS_ANUNCIO[id])
+    .map(id => ({ id, nome: TIPOS_ANUNCIO[id] }));
   const ajustes = categoria.corpo.settings || {};
   const caminho = (categoria.corpo.path_from_root || []).map(no => texto(no?.name)).filter(Boolean);
   const folha = Array.isArray(categoria.corpo.children_categories) && categoria.corpo.children_categories.length === 0;
@@ -72,8 +82,9 @@ async function detalharCategoria(ler, categoriaId) {
         id: categoriaId,
         caminho,
         aceitaAnuncio: folha && ajustes.listing_allowed === true && ajustes.status === "enabled",
-        maxTitulo: Number(ajustes.max_title_length) > 0 ? Number(ajustes.max_title_length) : null
+        maxTitulo: Math.min(Number(ajustes.max_title_length) || MAX_TITULO_PAINEL, MAX_TITULO_PAINEL)
       },
+      tiposAnuncio,
       ...lerAtributos(atributos.corpo)
     }
   };
@@ -95,5 +106,5 @@ export async function prepararAnuncio({ env, banco, buscar, pedido, agora = Date
   }
 
   const ler = caminho => chamar(buscar, caminho, { method: "GET", headers: { Authorization: `Bearer ${conexao.access_token}` } });
-  return pedido.acao === "categorias" ? sugerirCategorias(ler, titulo) : detalharCategoria(ler, categoriaId);
+  return pedido.acao === "categorias" ? sugerirCategorias(ler, titulo) : detalharCategoria(ler, categoriaId, CONTA_TESTE);
 }

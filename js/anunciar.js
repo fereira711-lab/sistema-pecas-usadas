@@ -1,4 +1,5 @@
-// Preparação do anúncio de uma peça: condição, título, categoria e campos exigidos. Não publica.
+// Anúncio de uma peça: condição, foto, título, categoria, campos exigidos e publicação na conta de teste.
+// A publicação é uma tentativa só; quem decide e grava é a função ml-publicar.
 (function () {
   const el = id => document.getElementById(id);
   const mensagem = el("mensagemAnuncio");
@@ -8,6 +9,9 @@
   const campoCategoria = el("campoCategoria");
   const categoria = el("categoriaAnuncio");
   const campos = el("camposObrigatorios");
+  const tipoAnuncio = el("tipoAnuncio");
+  const descricao = el("descricaoAnuncio");
+  const botaoPublicar = el("botaoPublicar");
   const regras = window.mlAnuncioRegras;
   const pecaId = Number(new URLSearchParams(window.location.search).get("pecaId"));
 
@@ -15,6 +19,8 @@
   let saldo = 0;
   let detalhes = null;
   let pedidoCategoria = 0;
+  let anuncio = null;
+  let enviando = false;
 
   function escaparHtml(valor) {
     return String(valor ?? "")
@@ -41,28 +47,108 @@
       condicao: condicao.value,
       titulo: titulo.value,
       detalhes,
-      valores: valoresDosCampos()
+      valores: valoresDosCampos(),
+      tipoAnuncio: tipoAnuncio.value
     });
     el("situacaoPreparo").textContent = pendencias.length ? "Incompleto" : "Dados completos";
     el("situacaoPreparo").className = `pill ${pendencias.length ? "pill--warning" : "pill--success"}`;
     el("listaPendencias").innerHTML = pendencias.map(item => `<li>${escaparHtml(item)}</li>`).join("");
 
+    botaoPublicar.disabled = enviando || Boolean(anuncio) || pendencias.length > 0;
+
     const limite = detalhes?.categoria.maxTitulo;
     el("contagemTitulo").textContent = `${titulo.value.trim().length}${limite ? ` de ${limite}` : ""} caracteres`;
   }
 
+  // Atributo do tipo "list" só aceita os valores do Mercado Livre; os demais aceitam texto, com sugestões.
+  function montarEntrada(item, indice) {
+    const base = `id="atributo${indice}" data-atributo="${escaparHtml(item.id)}"`;
+    const opcoes = item.valores.map(valor => escaparHtml(valor.nome));
+
+    if (item.tipo === "list" && opcoes.length) {
+      const vazia = opcoes.length > 1 ? `<option value="">Escolha</option>` : "";
+      return `<select ${base} class="select">${vazia}${opcoes.map(nome => `<option value="${nome}">${nome}</option>`).join("")}</select>`;
+    }
+
+    if (!opcoes.length) return `<input ${base} class="input" type="text" autocomplete="off">`;
+    return `<input ${base} class="input" type="text" autocomplete="off" list="valores${indice}">
+          <datalist id="valores${indice}">${opcoes.map(nome => `<option value="${nome}"></option>`).join("")}</datalist>`;
+  }
+
   function montarCampos() {
-    campos.innerHTML = (detalhes?.obrigatorios || []).map((item, indice) => {
-      const lista = item.valores.length
-        ? `<datalist id="valores${indice}">${item.valores.map(valor => `<option value="${escaparHtml(valor.nome)}"></option>`).join("")}</datalist>`
-        : "";
-      return `
+    campos.innerHTML = (detalhes?.obrigatorios || []).map((item, indice) => `
         <div class="field">
           <label class="field__label" for="atributo${indice}">${escaparHtml(item.nome)}</label>
-          <input id="atributo${indice}" class="input" type="text" autocomplete="off" data-atributo="${escaparHtml(item.id)}"${lista ? ` list="valores${indice}"` : ""}>
-          ${lista}
-        </div>`;
-    }).join("");
+          ${montarEntrada(item, indice)}
+        </div>`
+    ).join("");
+  }
+
+  function montarTipos() {
+    const tipos = detalhes?.tiposAnuncio || [];
+    const inicial = detalhes ? "Escolha o tipo" : "Escolha a categoria primeiro";
+    tipoAnuncio.innerHTML = `<option value="">${inicial}</option>${tipos.map(item => `<option value="${escaparHtml(item.id)}">${escaparHtml(item.nome)}</option>`).join("")}`;
+  }
+
+  function mostrarAnuncio() {
+    if (!anuncio) return;
+    el("resultadoPublicacao").innerHTML = anuncio.estado === "publicado"
+      ? `<p><span class="pill pill--success">Publicado</span> ${escaparHtml(anuncio.item_id)}${/^https:\/\//.test(anuncio.link || "") ? ` · <a href="${escaparHtml(anuncio.link)}" target="_blank" rel="noopener">Ver no Mercado Livre</a>` : ""}</p>`
+      : `<p><span class="pill pill--warning">Aguardando conferência</span> O envio ficou sem confirmação. Não publique de novo: confira antes no Mercado Livre.</p>`;
+  }
+
+  async function lerAnuncio() {
+    anuncio = await window.supabaseService.buscarAnuncioDaPeca(peca.id);
+    mostrarAnuncio();
+  }
+
+  async function publicar() {
+    const resumo = [
+      "Publicar este anúncio na conta de teste?",
+      "",
+      titulo.value.trim(),
+      `${window.moedaUtils.formatarMoedaBR(peca.precoVenda)} · ${saldo} un. · ${regras.CONDICOES[condicao.value].nome}`,
+      `Tipo: ${tipoAnuncio.selectedOptions[0].textContent}`
+    ].join("\n");
+    if (!window.confirm(resumo)) return;
+
+    enviando = true;
+    conferir();
+    avisar("Enviando ao Mercado Livre…");
+    el("resultadoPublicacao").innerHTML = "";
+    try {
+      const resposta = await window.supabaseService.chamarFuncao("ml-publicar", {
+        pecaId: peca.id,
+        titulo: titulo.value.trim(),
+        categoriaId: categoria.value,
+        tipoAnuncio: tipoAnuncio.value,
+        descricao: descricao.value.trim(),
+        atributos: valoresDosCampos(),
+        conferido: { preco: peca.precoVenda, quantidade: saldo, condicao: condicao.value }
+      });
+      await lerAnuncio();
+      if (resposta.estado === "publicado") {
+        avisar(resposta.aviso || "Anúncio publicado.", resposta.aviso ? "" : "success");
+      } else if (resposta.estado === "recusado") {
+        avisar("O Mercado Livre recusou o anúncio. Nada foi criado.");
+        el("resultadoPublicacao").innerHTML = `<ul>${resposta.erros.map(item => `<li>${escaparHtml(item)}</li>`).join("")}</ul>`;
+      } else {
+        avisar("O envio ficou sem confirmação.");
+      }
+    } catch (erro) {
+      console.error("Erro ao publicar:", erro);
+      avisar(erro.message || "Não foi possível publicar.");
+      // Sem resposta da função não prova que nada saiu: a situação é relida no banco.
+      try {
+        await lerAnuncio();
+      } catch {
+        anuncio = { estado: "sem_resposta" };
+        mostrarAnuncio();
+      }
+    } finally {
+      enviando = false;
+      conferir();
+    }
   }
 
   async function carregarCategoria() {
@@ -70,6 +156,7 @@
     detalhes = null;
     campos.innerHTML = "";
     el("caminhoCategoria").textContent = "";
+    montarTipos();
     conferir();
     if (!categoria.value) return;
 
@@ -80,6 +167,7 @@
       detalhes = resposta;
       el("caminhoCategoria").textContent = resposta.categoria.caminho.join(" › ");
       montarCampos();
+      montarTipos();
       avisar("");
     } catch (erro) {
       if (pedido !== pedidoCategoria) return;
@@ -181,8 +269,14 @@
       ].filter(Boolean).join(" · ");
       condicao.value = peca.condicao || "";
       titulo.value = `Teste - ${peca.nome}`.slice(0, 120);
+      descricao.value = [
+        "Anúncio de teste. Não comprar.",
+        peca.compatibilidade ? `Compatível com: ${peca.compatibilidade}` : "",
+        peca.observacoes
+      ].filter(Boolean).join("\n");
       el("conteudoAnuncio").hidden = false;
       mostrarFoto();
+      await lerAnuncio();
       conferir();
     } catch (erro) {
       console.error("Erro ao carregar a peça:", erro);
@@ -197,5 +291,7 @@
   condicao.addEventListener("change", salvarCondicao);
   titulo.addEventListener("input", conferir);
   campos.addEventListener("input", conferir);
+  tipoAnuncio.addEventListener("change", conferir);
+  botaoPublicar.addEventListener("click", publicar);
   document.addEventListener("auth:sessao-ok", carregar);
 })();

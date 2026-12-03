@@ -7,7 +7,7 @@
     recondicionado: { nome: "Recondicionado", id: "2230582" }
   };
 
-  function calcularPendencias({ preco, saldo, temFoto, condicao, titulo, detalhes, valores = {} }) {
+  function calcularPendencias({ preco, saldo, temFoto, condicao, titulo, detalhes, valores = {}, tipoAnuncio }) {
     const pendencias = [];
     const nome = String(titulo || "").trim();
 
@@ -35,6 +35,7 @@
     obrigatorios
       .filter(item => !String(valores[item.id] || "").trim())
       .forEach(item => pendencias.push(`Preencher ${item.nome}.`));
+    if (!tipoAnuncio) pendencias.push("Escolher o tipo de anúncio.");
 
     return pendencias;
   }

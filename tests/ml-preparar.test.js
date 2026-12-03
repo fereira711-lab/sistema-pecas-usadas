@@ -34,7 +34,8 @@ const ATRIBUTOS = [
 
 test("preparo: categoria traz só os campos obrigatórios e usa só leitura", async () => {
   const { prepararAnuncio } = await carregar();
-  const falsa = rede(url => [200, url.endsWith("/attributes") ? ATRIBUTOS : CATEGORIA]);
+  const tipos = { available: [{ id: "gold_special" }, { id: "desconhecido" }] };
+  const falsa = rede(url => [200, url.includes("listing_types") ? tipos : url.endsWith("/attributes") ? ATRIBUTOS : CATEGORIA]);
 
   const { status, corpo } = await prepararAnuncio({ env: ENV, banco: banco(), buscar: falsa.buscar, pedido: { acao: "categoria", categoriaId: "MLB123" } });
 
@@ -43,7 +44,8 @@ test("preparo: categoria traz só os campos obrigatórios e usa só leitura", as
   assert.equal(corpo.condicoes.length, 2);
   assert.equal(corpo.categoria.aceitaAnuncio, true);
   assert.equal(corpo.categoria.maxTitulo, 60);
-  assert.deepEqual(falsa.chamadas.map(chamada => chamada.metodo), ["GET", "GET"]);
+  assert.deepEqual(falsa.chamadas.map(chamada => chamada.metodo), ["GET", "GET", "GET"]);
+  assert.deepEqual(corpo.tiposAnuncio.map(item => item.id), ["gold_special"]);
 });
 
 test("preparo: sem conta de teste conectada nada é chamado", async () => {
@@ -71,7 +73,7 @@ test("preparo: pedido inválido é recusado e falha do ML não vira lista vazia"
 
 function completo(extra = {}) {
   return {
-    preco: 1200, saldo: 1, temFoto: true, condicao: "usado", titulo: "Teste - cabeçote onix",
+    preco: 1200, saldo: 1, temFoto: true, tipoAnuncio: "gold_special", condicao: "usado", titulo: "Teste - cabeçote onix",
     detalhes: { categoria: { aceitaAnuncio: true, maxTitulo: 60 }, condicoes: [{ id: "2230581", nome: "Usado" }], obrigatorios: [{ id: "BRAND", nome: "Marca" }] },
     valores: { BRAND: "GM" },
     ...extra
@@ -92,6 +94,7 @@ test("preparo: cada dado que falta vira uma pendência", () => {
     [{ titulo: "cabeçote onix" }, /teste/],
     [{ titulo: `Teste ${"x".repeat(80)}` }, /60/],
     [{ detalhes: null }, /categoria/],
+    [{ tipoAnuncio: "" }, /tipo de anúncio/],
     [{ valores: { BRAND: "  " } }, /Marca/]
   ];
 

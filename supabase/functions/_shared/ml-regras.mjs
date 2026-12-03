@@ -40,9 +40,9 @@ function texto(valor) {
 }
 
 // Uma chamada ao Mercado Livre, sem repetir. status null = sem resposta (tempo esgotado ou rede).
-export async function chamar(buscar, caminho, opcoes) {
+export async function chamar(buscar, caminho, opcoes, limiteMs = TEMPO_LIMITE_MS) {
   try {
-    const resposta = await buscar(`${URL_API}${caminho}`, { ...opcoes, signal: AbortSignal.timeout(TEMPO_LIMITE_MS) });
+    const resposta = await buscar(`${URL_API}${caminho}`, { ...opcoes, signal: AbortSignal.timeout(limiteMs) });
     const corpo = await resposta.json().catch(() => null);
     return { status: resposta.status, corpo };
   } catch {
