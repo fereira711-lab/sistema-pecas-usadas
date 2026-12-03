@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mercado Livre · Pátio Peças</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/base.css?v=16">
+</head>
+<body data-auth="protected" class="auth-checking ui-v2">
+  <main class="page">
+    <header class="page-head">
+      <div class="page-head__text">
+        <h1 class="page-head__title">Mercado Livre</h1>
+        <p class="page-head__subtitle" id="resumoMercadoLivre">Consultando a conexão…</p>
+      </div>
+      <div class="page-head__actions">
+        <button type="button" id="botaoAtualizarMl" class="btn btn--secondary">
+          <i class="ri-refresh-line" aria-hidden="true"></i>Atualizar
+        </button>
+        <button type="button" id="botaoConectarMl" class="btn btn--primary" hidden>
+          <i class="ri-link" aria-hidden="true"></i>Conectar conta
+        </button>
+      </div>
+    </header>
+
+    <p id="mensagemMercadoLivre" class="page-message" role="status"></p>
+
+    <section class="card" aria-labelledby="tituloConexaoMl">
+      <h2 class="card__title" id="tituloConexaoMl">Conta conectada</h2>
+      <p><span id="situacaoMl" class="pill pill--neutral">Consultando</span></p>
+      <p id="detalheMl"></p>
+      <p class="card__subtitle">Fase de testes: só a conta de teste vendedora pode ser conectada.</p>
+    </section>
+
+    <section class="card" id="cartaoConfiguracaoMl" aria-labelledby="tituloConfiguracaoMl" hidden>
+      <h2 class="card__title" id="tituloConfiguracaoMl">Falta cadastrar o aplicativo no servidor</h2>
+      <p>Endereço de retorno para cadastrar no aplicativo do Mercado Livre:</p>
+      <p><code id="enderecoRetornoMl"></code></p>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js?v=6"></script>
+  <script src="../js/auth.js?v=6"></script>
+  <script src="../js/supabase-service.js?v=37"></script>
+  <script src="../js/mercado-livre.js?v=1"></script>
+  <script src="../js/sidebar.js?v=15"></script>
+</body>
+</html>

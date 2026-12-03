@@ -63,7 +63,7 @@ Linguagem de interface:
 Secoes e itens oficiais da sidebar (texto sempre visivel):
 
 - Operação: Painel; Produtos; Origens; Vendas; Entradas de estoque; Alertas (com contador).
-- Gestão: Análises; Tipos de custo.
+- Gestão: Análises; Tipos de custo; Mercado Livre.
 
 Telas sem item proprio, que deixam ativo o item da sua area:
 
@@ -127,9 +127,15 @@ Decisoes de 2026-09-24:
   - tipos de custo `Embalagem 2` e `Rafael` (cadastros de teste) ja estao inativos; excluir de vez so se Rafael quiser (a tela nao exclui);
   - riscos que continuam: backups diarios so nesta maquina e sem as imagens do Storage; projeto Supabase pode pausar por inatividade; RPCs `criar_peca_com_entrada` e `registrar_venda_fifo` sem teste automatizado.
 
-## Integracoes futuras
+## Mercado Livre (modulo opcional do sistema)
 
-- Mercado Livre (anunciar peca direto do ERP, inclusive a partir do alerta de peca parada) fica para DEPOIS de o sistema de controle estar concluido e em uso real. Nao implementar agora: nem conexao, nem botao "Anunciar". Nenhum aviso de funcao futura aparece para o cliente: o card "Anúncio no marketplace" de Detalhes do produto saiu em 2026-09-25 (decisao de 2026-09-24 registrada tambem em `_base-ia/05-projetos/sistema-pecas-usadas.md`).
+- Decisao de Rafael de 2026-12-03 (substitui a de 2026-09-24, que deixava o Mercado Livre para depois): a integracao entra no Patio. O sistema continua funcionando sem Mercado Livre; o Patio nao e so de pecas usadas (novo, usado e recondicionado), e a condicao e um dado verdadeiro de cada peca. As regras ja provadas vem do projeto `agente-ml` (Vitrine).
+- Tudo que usa segredo ou token roda em funcoes do Supabase (`supabase/functions/ml-*`, regras em `_shared/ml-regras.mjs`, testes em `tests/ml-conexao.test.js`). O navegador nunca recebe token. `ML_CLIENT_ID` e `ML_CLIENT_SECRET` ficam nos Secrets das funcoes, digitados por Rafael; nunca em arquivo versionado.
+- Tabelas `ml_conexao` e `ml_oauth_estado` (`sql/17`): RLS ligada e sem politica; nao criar politica para `anon`/`authenticated`. O backup nao leva os dados delas.
+- Fase de testes: SO a conta de teste vendedora `3683311088` pode ser conectada e renovada. Liberar conta real so com pedido de Rafael.
+- `ml-retorno` e publica (`verify_jwt = false`), protegida por state de uso unico com 10 minutos.
+- Cadastro de novas contas no Supabase Auth fica DESLIGADO (desligado por Rafael em 2026-12-03): as politicas dao acesso total a quem esta logado.
+- Proximas etapas: publicar peca cadastrada; depois perguntas, anuncios e vendas.
 
 ## Ideias futuras (nao implementar sem pedido)
 

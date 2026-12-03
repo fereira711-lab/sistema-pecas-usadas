@@ -1443,8 +1443,21 @@
     };
   }
 
+  // Chama uma função do Supabase com o login atual. Erro vira exceção com a mensagem enviada pela função.
+  async function chamarFuncao(nome) {
+    const cliente = obterCliente();
+    if (!cliente) throw new Error("Configure o Supabase antes de usar esta tela.");
+
+    const { data, error } = await cliente.functions.invoke(nome, { method: "POST" });
+    if (!error) return data;
+
+    const corpo = await error.context?.json?.().catch(() => null);
+    throw new Error(corpo?.erro || "Não foi possível falar com o servidor.");
+  }
+
   window.supabaseService = {
     estaConfigurado: supabaseEstaConfigurado,
+    chamarFuncao,
     listarOrigens,
     buscarOrigemPorId,
     listarPecas,

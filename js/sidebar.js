@@ -28,7 +28,8 @@
       titulo: "Gestão",
       itens: [
         { id: "analises", texto: "Análises", icone: "ri-bar-chart-2-line", url: "paginas/analise-produto.html", paginas: ["analise-periodo.html", "analise-custos.html", "giro-estoque.html"] },
-        { id: "tipos-custo", texto: "Tipos de custo", icone: "ri-price-tag-3-line", url: "paginas/tipos-custo.html", paginas: [] }
+        { id: "tipos-custo", texto: "Tipos de custo", icone: "ri-price-tag-3-line", url: "paginas/tipos-custo.html", paginas: [] },
+        { id: "mercado-livre", texto: "Mercado Livre", icone: "ri-store-2-line", url: "paginas/mercado-livre.html", paginas: [] }
       ]
     }
   ];

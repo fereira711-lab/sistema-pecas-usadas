@@ -83,6 +83,9 @@ try {
         '--if-exists',
         '--no-owner',
         '--no-privileges',
+        # Autorizacao do Mercado Livre fica fora do arquivo de backup (so a estrutura entra).
+        '--exclude-table-data', 'public.ml_conexao',
+        '--exclude-table-data', 'public.ml_oauth_estado',
         '--file', $partialFile
     )
 
