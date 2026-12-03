@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anunciar no Mercado Livre · Pátio Peças</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/base.css?v=16">
+</head>
+<body data-auth="protected" class="auth-checking ui-v2">
+  <main class="page">
+    <header class="page-head">
+      <div class="page-head__text">
+        <a class="page-head__back" id="voltarPeca" href="produtos.html"><i class="ri-arrow-left-s-line" aria-hidden="true"></i>Voltar à peça</a>
+        <h1 class="page-head__title">Anunciar no Mercado Livre</h1>
+        <p class="page-head__subtitle" id="resumoPeca">Carregando peça…</p>
+      </div>
+    </header>
+
+    <p id="mensagemAnuncio" class="page-message" role="status"></p>
+
+    <div id="conteudoAnuncio" hidden>
+      <section class="card" aria-labelledby="tituloDadosAnuncio">
+        <h2 class="card__title" id="tituloDadosAnuncio">Dados do anúncio</h2>
+        <div class="field-grid">
+          <div class="field">
+            <label class="field__label" for="condicaoPeca">Condição da peça</label>
+            <select id="condicaoPeca" class="select">
+              <option value="">Escolha a condição</option>
+              <option value="novo">Novo</option>
+              <option value="usado">Usado</option>
+              <option value="recondicionado">Recondicionado</option>
+            </select>
+            <span class="field__hint">Fica gravada na peça. Informe o estado real dela.</span>
+          </div>
+          <div class="field">
+            <label class="field__label" for="tituloAnuncio">Título</label>
+            <input id="tituloAnuncio" class="input" type="text" maxlength="120" autocomplete="off">
+            <span class="field__hint" id="contagemTitulo"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="tituloFoto">
+        <h2 class="card__title" id="tituloFoto">Foto</h2>
+        <p id="situacaoFoto"></p>
+        <p><img id="previaFoto" alt="Foto da peça" width="240" hidden></p>
+        <p><button type="button" id="botaoFoto" class="btn btn--secondary">Adicionar foto</button></p>
+        <input id="arquivoFoto" class="sr-only" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+      </section>
+
+      <section class="card" aria-labelledby="tituloCategoria">
+        <h2 class="card__title" id="tituloCategoria">Categoria</h2>
+        <p><button type="button" id="botaoSugerirCategoria" class="btn btn--secondary">Sugerir categoria pelo título</button></p>
+        <div class="field" id="campoCategoria" hidden>
+          <label class="field__label" for="categoriaAnuncio">Categorias sugeridas pelo Mercado Livre</label>
+          <select id="categoriaAnuncio" class="select"></select>
+          <span class="field__hint" id="caminhoCategoria"></span>
+        </div>
+        <div class="field-grid" id="camposObrigatorios"></div>
+      </section>
+
+      <section class="card" aria-labelledby="tituloConferencia">
+        <h2 class="card__title" id="tituloConferencia">Conferência</h2>
+        <p><span id="situacaoPreparo" class="pill pill--warning">Incompleto</span></p>
+        <ul id="listaPendencias"></ul>
+        <p class="card__subtitle">Nada é enviado ao Mercado Livre nesta tela: ela só consulta a categoria e confere os dados.</p>
+      </section>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js?v=6"></script>
+  <script src="../js/auth.js?v=6"></script>
+  <script src="../js/moeda-utils.js?v=2"></script>
+  <script src="../js/supabase-service.js?v=38"></script>
+  <script src="../js/ml-anuncio-regras.js?v=1"></script>
+  <script src="../js/anunciar.js?v=1"></script>
+  <script src="../js/sidebar.js?v=16"></script>
+</body>
+</html>

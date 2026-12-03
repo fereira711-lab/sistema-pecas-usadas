@@ -17,7 +17,7 @@
       titulo: "Operação",
       itens: [
         { id: "painel", texto: "Painel", icone: "ri-layout-grid-line", url: "painel.html", paginas: ["index.html"] },
-        { id: "produtos", texto: "Produtos", icone: "ri-box-3-line", url: "paginas/produtos.html", paginas: ["cadastro-peca.html", "detalhes-produto.html", "cadastro-custo.html"] },
+        { id: "produtos", texto: "Produtos", icone: "ri-box-3-line", url: "paginas/produtos.html", paginas: ["cadastro-peca.html", "detalhes-produto.html", "cadastro-custo.html", "anunciar.html"] },
         { id: "origens", texto: "Origens", icone: "ri-car-line", url: "paginas/listar-origens.html", paginas: ["cadastro-origem.html", "detalhes-origem.html"] },
         { id: "vendas", texto: "Vendas", icone: "ri-shopping-cart-2-line", url: "paginas/historico-vendas.html", paginas: ["cadastro-venda.html", "detalhes-venda.html"] },
         { id: "entradas", texto: "Entradas de estoque", icone: "ri-download-2-line", url: "paginas/entradas-estoque.html", paginas: [] },

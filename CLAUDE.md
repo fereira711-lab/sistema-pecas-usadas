@@ -135,7 +135,9 @@ Decisoes de 2026-09-24:
 - Fase de testes: SO a conta de teste vendedora `3683311088` pode ser conectada e renovada. Liberar conta real so com pedido de Rafael.
 - `ml-retorno` e publica (`verify_jwt = false`), protegida por state de uso unico com 10 minutos.
 - Cadastro de novas contas no Supabase Auth fica DESLIGADO (desligado por Rafael em 2026-12-03): as politicas dao acesso total a quem esta logado.
-- Proximas etapas: publicar peca cadastrada; depois perguntas, anuncios e vendas.
+- Condicao da peca (`pecas.condicao`, `sql/18`): comeca vazia, sem padrao. `ml_anuncios`: o navegador so le; indice unico impede dois envios ativos da mesma peca.
+- Preparar anuncio (`paginas/anunciar.html`, funcao `ml-preparar`, so GET; pendencias em `js/ml-anuncio-regras.js`): nao publica. A foto da peca pode ser adicionada ali mesmo; os campos da categoria ainda nao sao gravados. Na fase de testes o titulo precisa conter "teste". `anunciar.html` deixa Produtos ativo na sidebar.
+- Proximas etapas: publicar (uma tentativa, sem repetir; nunca encerrar ou apagar anuncio); depois perguntas, anuncios e vendas.
 
 ## Ideias futuras (nao implementar sem pedido)
 

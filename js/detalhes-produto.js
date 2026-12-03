@@ -1094,6 +1094,11 @@ function renderizarDadosProduto(produto) {
   botaoVenderProduto.title = quantidadeDisponivel <= 0 ? "Peça sem estoque" : "";
   linkVerVendaProduto.hidden = !vendida;
   if (vendida) linkVerVendaProduto.href = `detalhes-venda.html?vendaId=${encodeURIComponent(ultimaVenda.id)}`;
+  const linkAnunciar = document.getElementById("linkAnunciarProduto");
+  if (linkAnunciar) {
+    linkAnunciar.hidden = vendida;
+    linkAnunciar.href = `anunciar.html?pecaId=${encodeURIComponent(produto.id)}`;
+  }
   if (linkLancarCustoProduto) linkLancarCustoProduto.href = `cadastro-custo.html?pecaId=${encodeURIComponent(produto.id)}`;
   if (botaoImagemProduto) botaoImagemProduto.textContent = imagemUrl ? "Trocar imagem" : "Adicionar imagem";
 

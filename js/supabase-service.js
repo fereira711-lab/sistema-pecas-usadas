@@ -125,6 +125,7 @@
       tipoCusto: peca.tipo_custo || peca.tipo_custo_atribuido || "real",
       precoVenda: Number(peca.preco_venda || peca.preco_sugerido || 0),
       imagemUrl: peca.imagem_url || peca.imagemUrl || "",
+      condicao: peca.condicao || "",
       createdAt: peca.created_at,
       observacoes: peca.observacoes || "",
       compatibilidade: peca.compatibilidade || ""
@@ -1444,20 +1445,42 @@
   }
 
   // Chama uma função do Supabase com o login atual. Erro vira exceção com a mensagem enviada pela função.
-  async function chamarFuncao(nome) {
+  async function chamarFuncao(nome, corpo) {
     const cliente = obterCliente();
     if (!cliente) throw new Error("Configure o Supabase antes de usar esta tela.");
 
-    const { data, error } = await cliente.functions.invoke(nome, { method: "POST" });
+    const { data, error } = await cliente.functions.invoke(nome, { method: "POST", body: corpo });
     if (!error) return data;
 
-    const corpo = await error.context?.json?.().catch(() => null);
-    throw new Error(corpo?.erro || "Não foi possível falar com o servidor.");
+    const detalhe = await error.context?.json?.().catch(() => null);
+    throw new Error(detalhe?.erro || "Não foi possível falar com o servidor.");
+  }
+
+  // Grava só a foto, sem regravar os outros dados da peça.
+  async function definirImagemPeca(pecaId, imagemUrl) {
+    const cliente = obterCliente();
+    if (!cliente) throw new Error("Configure o Supabase antes de usar esta tela.");
+
+    const { data, error } = await cliente.from("pecas").update({ imagem_url: imagemUrl }).eq("id", pecaId).select("id");
+    if (error) throw error;
+    if (!data?.length) throw new Error("Peça não encontrada.");
+  }
+
+  // Condição real da peça (novo, usado, recondicionado). Vazio volta a "não informada".
+  async function definirCondicaoPeca(pecaId, condicao) {
+    const cliente = obterCliente();
+    if (!cliente) throw new Error("Configure o Supabase antes de usar esta tela.");
+
+    const { data, error } = await cliente.from("pecas").update({ condicao: condicao || null }).eq("id", pecaId).select("id");
+    if (error) throw error;
+    if (!data?.length) throw new Error("Peça não encontrada.");
   }
 
   window.supabaseService = {
     estaConfigurado: supabaseEstaConfigurado,
     chamarFuncao,
+    definirCondicaoPeca,
+    definirImagemPeca,
     listarOrigens,
     buscarOrigemPorId,
     listarPecas,
