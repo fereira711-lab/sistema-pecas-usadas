@@ -42,7 +42,11 @@
     </section>
 
     <section class="card" id="cartaoPerguntas" aria-labelledby="tituloPerguntas" hidden>
-      <h2 class="card__title" id="tituloPerguntas">Perguntas a responder</h2>
+      <h2 class="card__title" id="tituloPerguntas">Perguntas</h2>
+      <div class="segmented" role="group" aria-label="Situação das perguntas" id="filtroPerguntas">
+        <button type="button" class="segmented__item" data-situacao="novas" aria-pressed="true">Novas</button>
+        <button type="button" class="segmented__item" data-situacao="respondidas" aria-pressed="false">Respondidas</button>
+      </div>
       <p><button type="button" id="botaoPerguntas" class="btn btn--secondary">Ler perguntas</button></p>
       <p id="resumoPerguntas" role="status"></p>
       <div id="listaPerguntas"></div>
@@ -55,7 +59,7 @@
   <script src="../js/supabase-service.js?v=40"></script>
   <script src="../js/mercado-livre.js?v=1"></script>
   <script src="../js/ml-perguntas-regras.js?v=1"></script>
-  <script src="../js/ml-perguntas.js?v=1"></script>
+  <script src="../js/ml-perguntas.js?v=2"></script>
   <script src="../js/sidebar.js?v=16"></script>
 </body>
 </html>

@@ -1,11 +1,14 @@
-// Perguntas a responder. Ler e responder passam pela função ml-perguntas; quem envia é a pessoa, no botão.
+// Perguntas novas e respondidas. Ler e responder passam pela função ml-perguntas; quem envia é a pessoa, no botão.
 (function () {
   const cartao = document.getElementById("cartaoPerguntas");
   const lista = document.getElementById("listaPerguntas");
   const resumo = document.getElementById("resumoPerguntas");
   const botaoLer = document.getElementById("botaoPerguntas");
   const regras = window.mlPerguntasRegras;
+  const filtro = document.getElementById("filtroPerguntas");
   let perguntas = [];
+  let situacao = "novas";
+  let pedido = 0;
 
   function escaparHtml(valor) {
     return String(valor ?? "")
@@ -20,15 +23,28 @@
     return Number.isNaN(data.getTime()) ? "" : data.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
   }
 
-  function montar(pergunta) {
+  function cabecalho(pergunta) {
     const nome = pergunta.peca?.nome || "Anúncio sem peça ligada no sistema";
+    return `
+        <p class="card__subtitle">${escaparHtml([nome, pergunta.titulo, pergunta.itemId, formatarDataHora(pergunta.perguntadaEm)].filter(Boolean).join(" · "))}</p>
+        <p><strong>${escaparHtml(pergunta.texto)}</strong></p>`;
+  }
+
+  function montarRespondida(pergunta) {
+    const quando = formatarDataHora(pergunta.respondidaEm);
+    return `
+      <article class="card">${cabecalho(pergunta)}
+        <p>${escaparHtml(pergunta.resposta || "O Mercado Livre não devolveu o texto da resposta.")}</p>
+        ${quando ? `<p class="card__subtitle">Respondida em ${escaparHtml(quando)}</p>` : ""}
+      </article>`;
+  }
+
+  function montar(pergunta) {
     const prontas = regras.respostasProntas(pergunta.peca)
       .map((item, indice) => `<button type="button" class="btn btn--secondary" data-pronta="${indice}">${escaparHtml(item.nome)}</button>`)
       .join(" ");
     return `
-      <article class="card" data-pergunta="${pergunta.id}">
-        <p class="card__subtitle">${escaparHtml([nome, pergunta.titulo, pergunta.itemId, formatarDataHora(pergunta.perguntadaEm)].filter(Boolean).join(" · "))}</p>
-        <p><strong>${escaparHtml(pergunta.texto)}</strong></p>
+      <article class="card" data-pergunta="${pergunta.id}">${cabecalho(pergunta)}
         ${prontas ? `<p>${prontas}</p>` : ""}
         <div class="field">
           <label class="field__label" for="resposta${pergunta.id}">Sua resposta</label>
@@ -40,24 +56,31 @@
   }
 
   async function ler() {
+    const atual = ++pedido;
+    const respondidas = situacao === "respondidas";
     botaoLer.disabled = true;
     resumo.textContent = "Lendo as perguntas…";
     lista.innerHTML = "";
     try {
-      const dados = await window.supabaseService.chamarFuncao("ml-perguntas", { acao: "listar" });
+      const dados = await window.supabaseService.chamarFuncao("ml-perguntas", { acao: "listar", situacao });
+      // Trocou de aba no meio da leitura: a resposta antiga é descartada.
+      if (atual !== pedido) return;
       perguntas = dados.perguntas;
-      lista.innerHTML = perguntas.map(montar).join("");
+      lista.innerHTML = perguntas.map(respondidas ? montarRespondida : montar).join("");
+      const rotulo = respondidas ? "respondida" : "aguardando resposta";
+      const plural = respondidas && dados.total !== 1 ? "s" : "";
       resumo.textContent = [
-        dados.total ? `${dados.total} aguardando resposta` : "Nenhuma pergunta aguardando resposta",
-        dados.total > perguntas.length + dados.ignoradas ? `mostrando as ${perguntas.length} mais antigas` : "",
+        dados.total ? `${dados.total} ${rotulo}${plural}` : `Nenhuma pergunta ${rotulo}`,
+        dados.total > perguntas.length + dados.ignoradas ? `mostrando ${perguntas.length} ${respondidas ? "mais recentes" : "mais antigas"}` : "",
         dados.ignoradas ? `${dados.ignoradas} não puderam ser lidas` : ""
       ].filter(Boolean).join(" · ");
     } catch (erro) {
+      if (atual !== pedido) return;
       console.error("Erro ao ler perguntas:", erro);
       // Falha de leitura não é o mesmo que não ter pergunta.
       resumo.textContent = erro.message || "Não foi possível ler as perguntas.";
     } finally {
-      botaoLer.disabled = false;
+      if (atual === pedido) botaoLer.disabled = false;
     }
   }
 
@@ -77,7 +100,7 @@
     try {
       const dados = await window.supabaseService.chamarFuncao("ml-perguntas", { acao: "responder", perguntaId: pergunta.id, texto });
       if (dados.estado === "enviada") {
-        retorno.textContent = "Resposta enviada.";
+        retorno.textContent = "Resposta enviada. Ela aparece na aba Respondidas.";
         return;
       }
       if (dados.estado === "recusada") {
@@ -112,6 +135,13 @@
     }
   });
 
+  filtro.addEventListener("click", evento => {
+    const botao = evento.target.closest("[data-situacao]");
+    if (!botao || botao.dataset.situacao === situacao) return;
+    situacao = botao.dataset.situacao;
+    filtro.querySelectorAll("[data-situacao]").forEach(item => item.setAttribute("aria-pressed", String(item === botao)));
+    ler();
+  });
   botaoLer.addEventListener("click", ler);
   document.addEventListener("auth:sessao-ok", () => { cartao.hidden = false; });
 })();

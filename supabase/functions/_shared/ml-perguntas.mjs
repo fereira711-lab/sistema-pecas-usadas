@@ -1,4 +1,4 @@
-// Perguntas de compradores: listar as que faltam responder e enviar a resposta escrita pela pessoa.
+// Perguntas de compradores: listar as novas ou as respondidas e enviar a resposta escrita pela pessoa.
 // Sem IA. A listagem só lê. A resposta sai por clique, uma tentativa, sem repetir.
 // Nada sobre o comprador vai para a tela.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
@@ -7,6 +7,11 @@ const TEMPO_ENVIO_MS = 30 * 1000;
 const LIMITE = 20;
 const MAX_RESPOSTA = 2000;
 const ANUNCIO_VALIDO = /^MLB\d+$/;
+// Novas: as que esperam há mais tempo primeiro. Respondidas: as perguntas mais recentes primeiro.
+const LISTAS = {
+  novas: { status: "UNANSWERED", ordem: "ASC" },
+  respondidas: { status: "ANSWERED", ordem: "DESC" }
+};
 
 function texto(valor) {
   return typeof valor === "string" ? valor.trim() : "";
@@ -16,23 +21,28 @@ function falha(status, erro) {
   return { status, corpo: { erro } };
 }
 
-function lerPergunta(entrada) {
+function lerPergunta(entrada, status) {
   const id = Number(entrada?.id);
   const itemId = texto(entrada?.item_id);
-  if (String(entrada?.seller_id) !== CONTA_TESTE || entrada?.status !== "UNANSWERED") return null;
+  if (String(entrada?.seller_id) !== CONTA_TESTE || entrada?.status !== status) return null;
   if (!Number.isSafeInteger(id) || id <= 0 || !ANUNCIO_VALIDO.test(itemId) || !texto(entrada.text)) return null;
-  return { id, itemId, texto: texto(entrada.text), perguntadaEm: texto(entrada.date_created) };
+  const pergunta = { id, itemId, texto: texto(entrada.text), perguntadaEm: texto(entrada.date_created) };
+  if (status !== "ANSWERED") return pergunta;
+  return { ...pergunta, resposta: texto(entrada.answer?.text), respondidaEm: texto(entrada.answer?.date_created) };
 }
 
-async function listar({ banco, ler }) {
+async function listar({ banco, ler, pedido }) {
+  const situacao = pedido.situacao ?? "novas";
+  if (!Object.hasOwn(LISTAS, situacao)) return falha(400, "Pedido inválido.");
+  const { status, ordem } = LISTAS[situacao];
   const consulta = new URLSearchParams({
-    seller_id: CONTA_TESTE, api_version: "4", status: "UNANSWERED",
-    sort_fields: "date_created", sort_types: "ASC", limit: String(LIMITE)
+    seller_id: CONTA_TESTE, api_version: "4", status,
+    sort_fields: "date_created", sort_types: ordem, limit: String(LIMITE)
   });
   const resposta = await ler(`/questions/search?${consulta}`);
   if (resposta.status !== 200 || !Array.isArray(resposta.corpo?.questions)) return falha(502, "Não foi possível ler as perguntas no Mercado Livre.");
 
-  const perguntas = resposta.corpo.questions.map(lerPergunta).filter(Boolean);
+  const perguntas = resposta.corpo.questions.map(entrada => lerPergunta(entrada, status)).filter(Boolean);
   const anuncios = [...new Set(perguntas.map(item => item.itemId))];
   const pecas = anuncios.length ? await banco.lerPecasPorAnuncios(anuncios) : {};
   const titulos = {};
@@ -93,5 +103,5 @@ export async function tratarPerguntas({ env, banco, buscar, pedido, agora = Date
     body: JSON.stringify(corpo)
   }, TEMPO_ENVIO_MS);
 
-  return pedido.acao === "listar" ? listar({ banco, ler }) : responder({ ler, enviar, pedido });
+  return pedido.acao === "listar" ? listar({ banco, ler, pedido }) : responder({ ler, enviar, pedido });
 }

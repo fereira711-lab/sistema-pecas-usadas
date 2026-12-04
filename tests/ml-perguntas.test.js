@@ -19,7 +19,7 @@ function cenario({ busca = [200, { total: 1, questions: [PERGUNTA] }], pergunta 
   };
   const buscar = async (url, opcoes) => {
     const caminho = new URL(url).pathname;
-    chamadas.push({ caminho, metodo: opcoes.method, corpo: opcoes.body && JSON.parse(opcoes.body) });
+    chamadas.push({ caminho, consulta: new URL(url).searchParams, metodo: opcoes.method, corpo: opcoes.body && JSON.parse(opcoes.body) });
     let resposta;
     if (caminho === "/users/me") resposta = [200, dono];
     else if (caminho === "/questions/search") resposta = busca;
@@ -32,7 +32,7 @@ function cenario({ busca = [200, { total: 1, questions: [PERGUNTA] }], pergunta 
   const tratar = async pedido => (await carregar()).tratarPerguntas({ env: ENV, banco, buscar, pedido });
   const responder = () => tratar({ acao: "responder", perguntaId: 111, texto: "Temos sim." });
   const escritas = () => chamadas.filter(chamada => chamada.metodo !== "GET");
-  return { tratar, responder, escritas };
+  return { tratar, responder, escritas, chamadas };
 }
 
 test("listar: só lê, liga a peça e não leva dado do comprador", async () => {
@@ -53,12 +53,26 @@ test("listar: pergunta estranha é contada e falha de leitura não vira lista va
   assert.equal((await cenario({ busca: [500, null] }).tratar({ acao: "listar" })).status, 502);
 });
 
+test("listar: respondidas vêm separadas, com a resposta", async () => {
+  const respondida = { ...PERGUNTA, id: 222, status: "ANSWERED", answer: { text: "Temos sim.", date_created: "2026-12-04T11:00:00.000-04:00" } };
+  const falso = cenario({ busca: [200, { total: 1, questions: [respondida] }] });
+  const { corpo } = await falso.tratar({ acao: "listar", situacao: "respondidas" });
+
+  assert.equal(corpo.perguntas[0].resposta, "Temos sim.");
+  assert.equal(corpo.ignoradas, 0);
+  assert.equal(falso.chamadas[0].consulta.get("status"), "ANSWERED");
+  assert.equal(falso.chamadas[0].consulta.get("sort_types"), "DESC");
+  assert.equal((await falso.tratar({ acao: "listar", situacao: "outra" })).status, 400);
+  assert.equal(falso.escritas().length, 0);
+});
+
 test("responder: confere e envia uma vez", async () => {
   const falso = cenario();
   const { corpo } = await falso.responder();
 
   assert.equal(corpo.estado, "enviada");
-  assert.deepEqual(falso.escritas(), [{ caminho: "/answers", metodo: "POST", corpo: { question_id: 111, text: "Temos sim." } }]);
+  const enviadas = falso.escritas().map(({ caminho, metodo, corpo }) => ({ caminho, metodo, corpo }));
+  assert.deepEqual(enviadas, [{ caminho: "/answers", metodo: "POST", corpo: { question_id: 111, text: "Temos sim." } }]);
 });
 
 test("responder: não envia se a conta ou a pergunta não conferem", async () => {
