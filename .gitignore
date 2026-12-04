@@ -22,3 +22,6 @@ js/supabaseconfig.js
 
 # build de publicacao (Netlify)
 dist/
+
+# codigo das funcoes do Supabase (nao e servidor local; sem segredo, le tudo de Deno.env)
+!supabase/functions/_shared/servidor.ts

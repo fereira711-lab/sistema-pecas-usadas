@@ -1,0 +1,123 @@
+// Ligação das regras com o Supabase: cliente com service_role, acesso às tabelas e respostas HTTP.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { ORIGENS_PERMITIDAS } from "./ml-regras.mjs";
+
+export const env = {
+  SUPABASE_URL: Deno.env.get("SUPABASE_URL") ?? "",
+  ML_CLIENT_ID: (Deno.env.get("ML_CLIENT_ID") ?? "").trim(),
+  ML_CLIENT_SECRET: (Deno.env.get("ML_CLIENT_SECRET") ?? "").trim()
+};
+
+const cliente = createClient(env.SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
+  auth: { persistSession: false, autoRefreshToken: false }
+});
+
+function conferir<T>(resultado: { data: T; error: unknown }): T {
+  if (resultado.error) throw new Error("Falha ao acessar o banco.");
+  return resultado.data;
+}
+
+export const banco = {
+  async limparEstadosVencidos(agora: string) {
+    conferir(await cliente.from("ml_oauth_estado").delete().lt("expira_em", agora));
+  },
+  async salvarEstado(registro: Record<string, unknown>) {
+    conferir(await cliente.from("ml_oauth_estado").insert(registro));
+  },
+  // Apaga e devolve na mesma operação: cada state só vale uma vez.
+  async consumirEstado(estado: string) {
+    return conferir(await cliente.from("ml_oauth_estado").delete().eq("estado", estado).select().maybeSingle());
+  },
+  async lerConexao() {
+    return conferir(await cliente.from("ml_conexao").select("*").eq("id", 1).maybeSingle());
+  },
+  async salvarConexao(registro: Record<string, unknown>) {
+    conferir(await cliente.from("ml_conexao").upsert({ id: 1, ...registro }));
+  },
+  async reservarRenovacao(refreshAtual: string, agora: string, ate: string) {
+    const linhas = conferir(await cliente.from("ml_conexao")
+      .update({ renovando_ate: ate })
+      .eq("id", 1)
+      .eq("refresh_token", refreshAtual)
+      .or(`renovando_ate.is.null,renovando_ate.lt."${agora}"`)
+      .select("id"));
+    return (linhas ?? []).length === 1;
+  },
+  // Dados do anúncio lidos no servidor: a tela não decide preço, estoque, foto nem condição.
+  async lerPecaParaAnuncio(pecaId: number) {
+    const peca = conferir(await cliente.from("pecas").select("id, preco_sugerido, imagem_url, condicao").eq("id", pecaId).maybeSingle());
+    if (!peca) return null;
+    const entradas = conferir(await cliente.from("entradas_estoque").select("quantidade_total, quantidade_consumida").eq("peca_id", pecaId));
+    const saldo = (entradas ?? []).reduce((total, entrada) => total + Number(entrada.quantidade_total) - Number(entrada.quantidade_consumida), 0);
+    return { preco: Number(peca.preco_sugerido ?? 0), imagemUrl: peca.imagem_url ?? "", condicao: peca.condicao ?? "", saldo };
+  },
+  // Peças ligadas aos anúncios publicados, por código do anúncio.
+  async lerPecasPorAnuncios(itemIds: string[]) {
+    const anuncios = conferir(await cliente.from("ml_anuncios").select("peca_id, item_id").in("item_id", itemIds)) ?? [];
+    const ids = anuncios.map(linha => linha.peca_id);
+    if (!ids.length) return {};
+    const pecas = conferir(await cliente.from("pecas").select("id, nome_peca, preco_sugerido, condicao, compatibilidade").in("id", ids)) ?? [];
+    const entradas = conferir(await cliente.from("entradas_estoque").select("peca_id, quantidade_total, quantidade_consumida").in("peca_id", ids)) ?? [];
+    return Object.fromEntries(anuncios.flatMap(anuncio => {
+      const peca = pecas.find(linha => linha.id === anuncio.peca_id);
+      if (!peca) return [];
+      const saldo = entradas.filter(linha => linha.peca_id === peca.id)
+        .reduce((total, linha) => total + Number(linha.quantidade_total) - Number(linha.quantidade_consumida), 0);
+      return [[anuncio.item_id, { nome: peca.nome_peca, preco: Number(peca.preco_sugerido ?? 0), condicao: peca.condicao ?? "", compatibilidade: peca.compatibilidade ?? "", saldo }]];
+    }));
+  },
+  async lerAnuncioAtivo(pecaId: number) {
+    return conferir(await cliente.from("ml_anuncios")
+      .select("id, estado, item_id, enviado, resposta")
+      .eq("peca_id", pecaId)
+      .in("estado", ["enviando", "publicado", "sem_resposta"])
+      .maybeSingle());
+  },
+  // null = já existe um envio ativo desta peça (índice único).
+  async reservarAnuncio(registro: Record<string, unknown>) {
+    const resultado = await cliente.from("ml_anuncios").insert(registro).select("id").single();
+    if ((resultado.error as { code?: string } | null)?.code === "23505") return null;
+    return conferir(resultado)!.id;
+  },
+  async atualizarAnuncio(id: number, mudanca: Record<string, unknown>) {
+    conferir(await cliente.from("ml_anuncios").update(mudanca).eq("id", id));
+  },
+  // Só grava se o refresh token ainda for o mesmo: um login novo no meio do caminho tem prioridade.
+  async atualizarConexao(mudanca: Record<string, unknown>, refreshAtual: string) {
+    conferir(await cliente.from("ml_conexao").update(mudanca).eq("id", 1).eq("refresh_token", refreshAtual));
+  }
+};
+
+export function cabecalhosCors(pedido: Request): Record<string, string> {
+  const origem = pedido.headers.get("origin") ?? "";
+  return {
+    "Access-Control-Allow-Origin": ORIGENS_PERMITIDAS.includes(origem) ? origem : ORIGENS_PERMITIDAS[0],
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin"
+  };
+}
+
+export function responderJson(pedido: Request, corpo: unknown, status = 200): Response {
+  return new Response(JSON.stringify(corpo), {
+    status,
+    headers: { ...cabecalhosCors(pedido), "Content-Type": "application/json", "Cache-Control": "no-store" }
+  });
+}
+
+// Chamada feita pela tela: exige um usuário logado de verdade (a chave pública sozinha não serve).
+export function servirUsuarioLogado(tratar: (pedido: Request, usuarioId: string) => Promise<Response>) {
+  Deno.serve(async pedido => {
+    if (pedido.method === "OPTIONS") return new Response(null, { status: 204, headers: cabecalhosCors(pedido) });
+    if (pedido.method !== "POST") return responderJson(pedido, { erro: "Método não permitido." }, 405);
+
+    try {
+      const token = (pedido.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+      const { data, error } = await cliente.auth.getUser(token);
+      if (error || !data.user) return responderJson(pedido, { erro: "Entre no sistema de novo." }, 401);
+      return await tratar(pedido, data.user.id);
+    } catch {
+      return responderJson(pedido, { erro: "Não foi possível concluir agora." }, 500);
+    }
+  });
+}

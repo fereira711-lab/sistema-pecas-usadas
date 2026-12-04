@@ -1,0 +1,117 @@
+// Perguntas a responder. Ler e responder passam pela função ml-perguntas; quem envia é a pessoa, no botão.
+(function () {
+  const cartao = document.getElementById("cartaoPerguntas");
+  const lista = document.getElementById("listaPerguntas");
+  const resumo = document.getElementById("resumoPerguntas");
+  const botaoLer = document.getElementById("botaoPerguntas");
+  const regras = window.mlPerguntasRegras;
+  let perguntas = [];
+
+  function escaparHtml(valor) {
+    return String(valor ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  function formatarDataHora(valor) {
+    const data = new Date(valor);
+    return Number.isNaN(data.getTime()) ? "" : data.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  }
+
+  function montar(pergunta) {
+    const nome = pergunta.peca?.nome || "Anúncio sem peça ligada no sistema";
+    const prontas = regras.respostasProntas(pergunta.peca)
+      .map((item, indice) => `<button type="button" class="btn btn--secondary" data-pronta="${indice}">${escaparHtml(item.nome)}</button>`)
+      .join(" ");
+    return `
+      <article class="card" data-pergunta="${pergunta.id}">
+        <p class="card__subtitle">${escaparHtml([nome, pergunta.titulo, pergunta.itemId, formatarDataHora(pergunta.perguntadaEm)].filter(Boolean).join(" · "))}</p>
+        <p><strong>${escaparHtml(pergunta.texto)}</strong></p>
+        ${prontas ? `<p>${prontas}</p>` : ""}
+        <div class="field">
+          <label class="field__label" for="resposta${pergunta.id}">Sua resposta</label>
+          <textarea id="resposta${pergunta.id}" class="input" rows="3" maxlength="2000"></textarea>
+        </div>
+        <p><button type="button" class="btn btn--primary" data-enviar>Enviar resposta</button></p>
+        <p role="status" data-retorno></p>
+      </article>`;
+  }
+
+  async function ler() {
+    botaoLer.disabled = true;
+    resumo.textContent = "Lendo as perguntas…";
+    lista.innerHTML = "";
+    try {
+      const dados = await window.supabaseService.chamarFuncao("ml-perguntas", { acao: "listar" });
+      perguntas = dados.perguntas;
+      lista.innerHTML = perguntas.map(montar).join("");
+      resumo.textContent = [
+        dados.total ? `${dados.total} aguardando resposta` : "Nenhuma pergunta aguardando resposta",
+        dados.total > perguntas.length + dados.ignoradas ? `mostrando as ${perguntas.length} mais antigas` : "",
+        dados.ignoradas ? `${dados.ignoradas} não puderam ser lidas` : ""
+      ].filter(Boolean).join(" · ");
+    } catch (erro) {
+      console.error("Erro ao ler perguntas:", erro);
+      // Falha de leitura não é o mesmo que não ter pergunta.
+      resumo.textContent = erro.message || "Não foi possível ler as perguntas.";
+    } finally {
+      botaoLer.disabled = false;
+    }
+  }
+
+  async function enviar(artigo, pergunta, botao) {
+    const campo = artigo.querySelector("textarea");
+    const retorno = artigo.querySelector("[data-retorno]");
+    const texto = campo.value.trim();
+    if (!texto) {
+      retorno.textContent = "Escreva a resposta antes de enviar.";
+      return;
+    }
+    if (!window.confirm(`Enviar esta resposta? Depois de enviada ela não pode ser editada.\n\n${texto}`)) return;
+
+    botao.disabled = true;
+    campo.disabled = true;
+    retorno.textContent = "Enviando…";
+    try {
+      const dados = await window.supabaseService.chamarFuncao("ml-perguntas", { acao: "responder", perguntaId: pergunta.id, texto });
+      if (dados.estado === "enviada") {
+        retorno.textContent = "Resposta enviada.";
+        return;
+      }
+      if (dados.estado === "recusada") {
+        retorno.textContent = `O Mercado Livre recusou a resposta. ${dados.motivo || ""}`.trim();
+        botao.disabled = false;
+        campo.disabled = false;
+        return;
+      }
+      retorno.textContent = "O envio ficou sem confirmação. Leia as perguntas de novo antes de tentar outra vez.";
+    } catch (erro) {
+      console.error("Erro ao responder:", erro);
+      retorno.textContent = `${erro.message || "Não foi possível enviar."} Leia as perguntas de novo antes de tentar outra vez.`;
+    }
+  }
+
+  lista.addEventListener("click", evento => {
+    const botao = evento.target.closest("button");
+    const artigo = botao?.closest("[data-pergunta]");
+    if (!artigo) return;
+    const pergunta = perguntas.find(item => String(item.id) === artigo.dataset.pergunta);
+    if (!pergunta) return;
+
+    if (botao.dataset.pronta !== undefined) {
+      const campo = artigo.querySelector("textarea");
+      if (campo.disabled) return;
+      const pronta = regras.respostasProntas(pergunta.peca)[Number(botao.dataset.pronta)].texto;
+      // Acrescenta ao que já foi escrito, sem apagar nada; a saudação não se repete.
+      campo.value = campo.value.trim() ? `${campo.value.trim()} ${pronta.replace(/^Olá! /, "")}` : pronta;
+      campo.focus();
+    } else if (botao.hasAttribute("data-enviar")) {
+      enviar(artigo, pergunta, botao);
+    }
+  });
+
+  botaoLer.addEventListener("click", ler);
+  document.addEventListener("auth:sessao-ok", () => { cartao.hidden = false; });
+})();

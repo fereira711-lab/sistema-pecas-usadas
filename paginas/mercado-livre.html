@@ -40,13 +40,22 @@
       <p>Endereço de retorno para cadastrar no aplicativo do Mercado Livre:</p>
       <p><code id="enderecoRetornoMl"></code></p>
     </section>
+
+    <section class="card" id="cartaoPerguntas" aria-labelledby="tituloPerguntas" hidden>
+      <h2 class="card__title" id="tituloPerguntas">Perguntas a responder</h2>
+      <p><button type="button" id="botaoPerguntas" class="btn btn--secondary">Ler perguntas</button></p>
+      <p id="resumoPerguntas" role="status"></p>
+      <div id="listaPerguntas"></div>
+    </section>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js?v=6"></script>
   <script src="../js/auth.js?v=6"></script>
-  <script src="../js/supabase-service.js?v=38"></script>
+  <script src="../js/supabase-service.js?v=40"></script>
   <script src="../js/mercado-livre.js?v=1"></script>
+  <script src="../js/ml-perguntas-regras.js?v=1"></script>
+  <script src="../js/ml-perguntas.js?v=1"></script>
   <script src="../js/sidebar.js?v=16"></script>
 </body>
 </html>
