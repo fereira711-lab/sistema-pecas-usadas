@@ -2,6 +2,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
+const fs = require("node:fs");
+const vm = require("node:vm");
 const { pathToFileURL } = require("node:url");
 const { carregarScript } = require("./helpers/carregar-script");
 
@@ -220,4 +222,64 @@ test("tela: o aviso só aparece quando mudou ou falhou, e falha oferece repetir"
     assert.equal(chamadas, caso.chamadas);
     if (caso.texto) assert.match(caixa.innerHTML, caso.texto);
   }
+});
+
+test("tela: a situação do anúncio considera o estoque da peça", () => {
+  const { mlAnuncios } = carregarScript("js/ml-anuncios-comum.js");
+  const anuncio = (status, quantidade) => ({ estado: "publicado", situacao: { status, quantidade } });
+  const casos = [
+    [anuncio("active", 1), 1, "Ativo", "ativos"],
+    [anuncio("active", 2), 1, "Conferir quantidade", "conferir"],
+    [anuncio("active", 1), 0, "Conferir quantidade", "conferir"],
+    [anuncio("paused", 1), 0, "Pausado", "pausados"],
+    [anuncio("closed", 0), 0, "Encerrado", "outros"],
+    [{ estado: "sem_resposta" }, 1, "Sem confirmação", "conferir"],
+    [{ estado: "publicado", situacao: null }, 1, "Sem leitura", "conferir"]
+  ];
+  for (const [item, saldo, texto, grupo] of casos) {
+    const lido = mlAnuncios.classificar(item, saldo);
+    assert.deepEqual([lido.texto, lido.grupo], [texto, grupo]);
+  }
+});
+
+test("tela: reativar fica travado sem estoque e envio sem confirmação não oferece ação", () => {
+  const { mlAnuncios } = carregarScript("js/ml-anuncios-comum.js");
+  const pausado = { estado: "publicado", situacao: { status: "paused" } };
+  assert.match(mlAnuncios.botoes(pausado, 7, 0), /data-acao="reativar"[^>]*disabled/);
+  assert.doesNotMatch(mlAnuncios.botoes(pausado, 7, 1), /disabled/);
+  assert.doesNotMatch(mlAnuncios.botoes(pausado, 7, 1), /data-acao="pausar"/);
+  assert.doesNotMatch(mlAnuncios.botoes({ estado: "enviando" }, 7, 1), /data-acao/);
+});
+
+test("tela: reativar só chama o servidor depois da confirmação", async () => {
+  const tela = carregarScript("js/ml-anuncios-comum.js");
+  let chamadas = 0;
+  tela.supabaseService = { async chamarFuncao() { chamadas += 1; return {}; } };
+  tela.confirm = () => false;
+  assert.equal(await tela.mlAnuncios.executar(7, "reativar"), null);
+  assert.equal(chamadas, 0);
+  tela.confirm = () => true;
+  await tela.mlAnuncios.executar(7, "reativar");
+  await tela.mlAnuncios.executar(7, "situacao");
+  assert.equal(chamadas, 2);
+});
+
+test("tela: depois de uma entrada nova, mostra o anúncio com os botões, sem alterar nada", async () => {
+  const caixa = { hidden: true, innerHTML: "", addEventListener() {}, querySelector: () => null };
+  const tela = carregarScript("js/ml-anuncios-comum.js", { elementos: { avisoAnuncio: caixa } });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "ml-sincronizar.js"), "utf8"), tela);
+  let chamadas = 0;
+  tela.supabaseService = {
+    async buscarAnuncioDaPeca() { return { peca_id: 7, estado: "publicado", situacao: { status: "paused", quantidade: 1 } }; },
+    async listarEntradasEstoque() { return []; },
+    calcularSaldoPeca: () => ({ quantidadeDisponivel: 2 }),
+    async chamarFuncao() { chamadas += 1; }
+  };
+  await tela.mlSincronizar.atalhos(7);
+
+  assert.equal(caixa.hidden, false);
+  assert.match(caixa.innerHTML, /Pausado/);
+  assert.match(caixa.innerHTML, /data-acao="reativar" data-peca="7">/);
+  assert.match(caixa.innerHTML, /anuncio\.html\?pecaId=7/);
+  assert.equal(chamadas, 0);
 });

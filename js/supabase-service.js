@@ -1464,16 +1464,31 @@
     throw new Error(detalhe?.erro || "Não foi possível falar com o servidor.");
   }
 
+  const CAMPOS_ANUNCIO = "peca_id, estado, item_id, link, tipo:enviado->anuncio->>listing_type_id, situacao:resposta->situacao";
+
   // Envio ativo da peça no Mercado Livre (publicado ou aguardando conferência). Só leitura.
   async function buscarAnuncioDaPeca(pecaId) {
     const cliente = obterCliente();
     if (!cliente) return null;
 
     const { data, error } = await cliente.from("ml_anuncios")
-      .select("estado, item_id, link, situacao:resposta->situacao")
+      .select(CAMPOS_ANUNCIO)
       .eq("peca_id", pecaId)
       .in("estado", ["enviando", "publicado", "sem_resposta"])
       .maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  // Todos os envios ativos, o mais novo primeiro. Só leitura.
+  async function listarAnuncios() {
+    const cliente = obterCliente();
+    if (!cliente) return null;
+
+    const { data, error } = await cliente.from("ml_anuncios")
+      .select(CAMPOS_ANUNCIO)
+      .in("estado", ["enviando", "publicado", "sem_resposta"])
+      .order("criado_em", { ascending: false });
     if (error) throw error;
     return data;
   }
@@ -1524,6 +1539,7 @@
     definirEmbalagemPeca,
     salvarFichaAnuncio,
     buscarAnuncioDaPeca,
+    listarAnuncios,
     listarOrigens,
     buscarOrigemPorId,
     listarPecas,

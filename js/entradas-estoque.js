@@ -20,6 +20,8 @@ let linhasEntradas = [];
 let entradasCarregadas = [];
 let custosPecaCarregados = [];
 let statusSelecionado = "";
+// Envios ativos no Mercado Livre; null quando a leitura falhou.
+let anunciosCarregados = [];
 let paginaAtual = 1;
 
 const SITUACOES = {
@@ -176,6 +178,21 @@ function renderizarFiltroOrigens() {
   filtroOrigemEntradas.value = origens.has(Number(atual)) ? atual : "";
 }
 
+// O anúncio é da peça: o estoque considerado é o total dela, não o desta entrada.
+function renderizarMercadoLivre(pecaId) {
+  if (!window.mlAnuncios || !anunciosCarregados) return '<span class="cell-muted">Indisponível</span>';
+  const anuncio = anunciosCarregados.find(item => Number(item.peca_id) === pecaId);
+  const saldo = window.supabaseService.calcularSaldoPeca({ id: pecaId }, entradasCarregadas).quantidadeDisponivel;
+  if (!anuncio) {
+    return pecaId && saldo > 0 ? `<a class="btn btn--secondary btn--compact" href="anunciar.html?pecaId=${pecaId}">Postar</a>` : "—";
+  }
+  const situacao = window.mlAnuncios.classificar(anuncio, saldo);
+  return `<div class="celula-anuncio">
+    <span class="pill pill--${situacao.pilula}">${escaparHtml(situacao.texto)}</span>
+    <span class="row-actions">${window.mlAnuncios.botoes(anuncio, pecaId, saldo, { pausar: false, abrir: "Abrir anúncio" })}</span>
+  </div>`;
+}
+
 function renderizarLinha(linha) {
   const pecaId = Number(linha.entrada.pecaId || 0);
   const origemId = Number(linha.entrada.origemId || 0);
@@ -201,6 +218,7 @@ function renderizarLinha(linha) {
       <td class="num" data-label="Custo unitário">${formatarMoeda(linha.custoUnitario)}</td>
       <td class="num" data-label="Valor atribuído">${formatarMoeda(linha.valorAtribuido)}</td>
       <td data-label="Situação"><span class="pill ${situacao.pilula}">${situacao.texto}</span></td>
+      <td data-label="Mercado Livre">${renderizarMercadoLivre(pecaId)}</td>
     </tr>
   `;
 }
@@ -227,7 +245,7 @@ function renderizarLista() {
 
   if (filtradas.length === 0) {
     const vazio = linhasEntradas.length ? "Nenhuma entrada encontrada para esta busca ou filtro." : "Nenhuma entrada registrada ainda.";
-    tabelaEntradas.innerHTML = `<tr class="data-table__empty"><td colspan="9">${vazio}</td></tr>`;
+    tabelaEntradas.innerHTML = `<tr class="data-table__empty"><td colspan="10">${vazio}</td></tr>`;
     paginacaoEntradas.hidden = true;
     return;
   }
@@ -258,10 +276,16 @@ async function iniciarEntradasEstoque() {
   }
 
   try {
-    const [entradas, custosPeca] = await Promise.all([
+    const [entradas, custosPeca, anuncios] = await Promise.all([
       window.supabaseService.listarEntradasEstoque(),
-      window.supabaseService.listarCustosPeca()
+      window.supabaseService.listarCustosPeca(),
+      // O Mercado Livre é opcional: se a leitura falhar, as entradas continuam aparecendo.
+      window.supabaseService.listarAnuncios().catch(erro => {
+        console.error("Erro ao ler os anúncios:", erro);
+        return null;
+      })
     ]);
+    anunciosCarregados = anuncios;
     entradasCarregadas = entradas || [];
     custosPecaCarregados = custosPeca || [];
     linhasEntradas = montarLinhasEntradas(entradasCarregadas);
@@ -297,6 +321,15 @@ if (tabelaEntradas) {
   botaoPaginaProxima.addEventListener("click", () => {
     paginaAtual += 1;
     renderizarLista();
+  });
+
+  window.mlAnuncios?.ligar(tabelaEntradas, {
+    avisar(texto) { mensagemEntradasEstoque.textContent = texto; },
+    concluir(pecaId, resposta) {
+      anunciosCarregados.filter(item => Number(item.peca_id) === pecaId)
+        .forEach(item => { item.situacao = resposta.situacao; });
+      renderizarLista();
+    }
   });
 
   iniciarEntradasEstoque();

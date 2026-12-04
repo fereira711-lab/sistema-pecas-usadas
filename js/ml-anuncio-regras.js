@@ -48,7 +48,7 @@
   }
 
   const SITUACOES = { active: "Ativo", paused: "Pausado", under_review: "Em revisão", closed: "Encerrado", inactive: "Inativo" };
-  const DETALHES = { picture_download_pending: "aguardando o Mercado Livre baixar a foto" };
+  const DETALHES = { picture_download_pending: "aguardando o Mercado Livre baixar a foto", paused_by_seller: "pausado pelo vendedor", out_of_stock: "sem estoque" };
   const DESCRICOES = { sim: "com descrição", nao: "sem descrição", indefinida: "descrição não conferida" };
 
   // Frase curta sobre a última leitura do anúncio. Código desconhecido aparece como o Mercado Livre mandou.

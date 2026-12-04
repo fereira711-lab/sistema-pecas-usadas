@@ -1,0 +1,21 @@
+/* Prévia das telas de anúncios. Só espaçamento; componentes vêm de css/base.css. */
+.previa-acoes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.page .page-head + .toolbar,
+.page .page-head + .card {
+  margin-bottom: var(--space-6);
+}
+
+.previa-acoes .btn,
+.previa-acoes .pill {
+  white-space: nowrap;
+}
+
+.cell-acoes .previa-acoes {
+  flex-wrap: nowrap;
+}

@@ -884,6 +884,7 @@ async function salvarEntradaProduto(evento) {
     renderizarOpcoesOrigensEntradaProduto();
     fecharFormularioEntradaProduto();
     mensagemEntradasProduto.textContent = "Entrada de estoque adicionada com sucesso.";
+    await window.mlSincronizar?.atalhos(contextoProduto.produto.id);
   } catch (erro) {
     console.error("Erro ao adicionar estoque da peça:", erro);
     mostrarMensagemEntradaProduto(erro?.message || "Não foi possível adicionar a entrada de estoque.", "warning");
@@ -1434,6 +1435,10 @@ async function iniciarDetalhes() {
     }
 
     // "Excluir peça" no menu de Produtos abre esta tela com #excluir: começa a exclusão (com as travas e a confirmação).
+    if (window.location.hash === "#nova-entrada") {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      abrirFormularioEntradaProduto();
+    }
     if (window.location.hash === "#excluir") {
       history.replaceState(null, "", window.location.pathname + window.location.search);
       excluirProdutoAtual();

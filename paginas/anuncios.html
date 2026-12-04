@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anúncios · Pátio Peças</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/base.css?v=16">
+  <link rel="stylesheet" href="../css/ml-anuncios.css?v=1">
+</head>
+<body data-auth="protected" class="auth-checking ui-v2">
+  <main class="page">
+    <header class="page-head">
+      <div class="page-head__text">
+        <h1 class="page-head__title">Anúncios</h1>
+        <p class="page-head__subtitle" id="resumoAnuncios">Carregando anúncios…</p>
+      </div>
+      <div class="page-head__actions">
+        <a class="btn btn--primary" href="anunciar.html"><i class="ri-add-line" aria-hidden="true"></i>Nova postagem</a>
+      </div>
+    </header>
+
+    <p id="mensagemAnuncios" class="page-message" role="status"></p>
+
+    <div class="toolbar">
+      <div class="toolbar__group">
+        <div class="search-field">
+          <label class="sr-only" for="buscaAnuncios">Buscar anúncio</label>
+          <i class="ri-search-line search-field__icon" aria-hidden="true"></i>
+          <input id="buscaAnuncios" class="input" type="search" placeholder="Buscar por SKU, peça ou código do anúncio" autocomplete="off">
+        </div>
+      </div>
+      <div class="segmented" role="group" aria-label="Situação do anúncio" id="filtroAnuncios">
+        <button type="button" class="segmented__item" data-grupo="" aria-pressed="true">Todos <span class="segmented__count" data-contagem="">0</span></button>
+        <button type="button" class="segmented__item" data-grupo="ativos" aria-pressed="false">Ativos <span class="segmented__count" data-contagem="ativos">0</span></button>
+        <button type="button" class="segmented__item" data-grupo="pausados" aria-pressed="false">Pausados <span class="segmented__count" data-contagem="pausados">0</span></button>
+        <button type="button" class="segmented__item" data-grupo="conferir" aria-pressed="false">Conferir <span class="segmented__count" data-contagem="conferir">0</span></button>
+      </div>
+    </div>
+
+    <section class="card card--table" aria-label="Lista de anúncios">
+      <div class="table-wrap">
+        <table class="data-table data-table--responsive">
+          <thead>
+            <tr>
+              <th scope="col">Peça</th>
+              <th scope="col">Anúncio</th>
+              <th scope="col">Tipo</th>
+              <th scope="col" class="num">No anúncio</th>
+              <th scope="col" class="num">Estoque</th>
+              <th scope="col">Situação</th>
+              <th scope="col"><span class="sr-only">Ações</span></th>
+            </tr>
+          </thead>
+          <tbody id="tabelaAnuncios"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js?v=6"></script>
+  <script src="../js/auth.js?v=6"></script>
+  <script src="../js/supabase-service.js?v=42"></script>
+  <script src="../js/ml-anuncios-comum.js?v=1"></script>
+  <script src="../js/anuncios.js?v=1"></script>
+  <script src="../js/sidebar.js?v=17"></script>
+</body>
+</html>

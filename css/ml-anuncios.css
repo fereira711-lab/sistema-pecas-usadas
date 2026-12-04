@@ -1,0 +1,46 @@
+/* Telas de anúncios do Mercado Livre: fileiras de botões. Componentes vêm de css/base.css. */
+.acoes-anuncio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.celula-anuncio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+}
+
+.celula-anuncio .row-actions {
+  justify-content: flex-start;
+  white-space: nowrap;
+}
+
+.cell-acoes .row-actions .btn {
+  white-space: nowrap;
+}
+
+/* Sem largura mínima, o nome da peça quebra letra a letra ao lado das colunas de ação. */
+@media (min-width: 761px) {
+  .data-table td[data-label="Peça"] {
+    min-width: 160px;
+  }
+
+  /* Entradas de estoque tem muitas colunas: células mais juntas e os atalhos empilhados. */
+  .tabela-entradas th,
+  .tabela-entradas td {
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+  }
+
+  .celula-anuncio .row-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.abas-anuncio {
+  margin-bottom: var(--space-4);
+}

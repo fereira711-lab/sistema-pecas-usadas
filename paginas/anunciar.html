@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Anunciar no Mercado Livre · Pátio Peças</title>
+  <title>Postagem · Pátio Peças</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
@@ -15,12 +15,28 @@
     <header class="page-head">
       <div class="page-head__text">
         <a class="page-head__back" id="voltarPeca" href="produtos.html"><i class="ri-arrow-left-s-line" aria-hidden="true"></i>Voltar à peça</a>
-        <h1 class="page-head__title">Anunciar no Mercado Livre</h1>
+        <h1 class="page-head__title">Postagem no Mercado Livre</h1>
         <p class="page-head__subtitle" id="resumoPeca">Carregando peça…</p>
+      </div>
+      <div class="page-head__actions">
+        <a class="btn btn--secondary" href="anuncios.html">Ver anúncios</a>
       </div>
     </header>
 
     <p id="mensagemAnuncio" class="page-message" role="status"></p>
+
+    <section class="card" id="escolhaPeca" aria-label="Escolher a peça" hidden>
+      <div class="field">
+        <label class="field__label" for="pecaPostagem">Peça para postar (com estoque e sem anúncio)</label>
+        <select id="pecaPostagem" class="select"></select>
+      </div>
+      <p><button type="button" id="botaoEscolherPeca" class="btn btn--primary">Continuar</button></p>
+    </section>
+
+    <section class="card" id="avisoPublicado" hidden>
+      <p><span class="pill pill--warning">Esta peça já tem 1 anúncio</span> <span id="resumoPublicado"></span></p>
+      <p><a class="btn btn--primary" id="linkAnuncio" href="anuncios.html">Abrir anúncio</a></p>
+    </section>
 
     <div id="conteudoAnuncio" hidden>
       <section class="card" aria-labelledby="tituloDadosAnuncio">
@@ -93,7 +109,7 @@
 
       <section class="card" aria-labelledby="tituloVeiculos">
         <h2 class="card__title" id="tituloVeiculos">Veículos compatíveis</h2>
-        <p class="card__subtitle">Ficam salvos na ficha. O envio é feito depois de publicar, no botão abaixo da lista.</p>
+        <p class="card__subtitle">Ficam salvos na ficha. O envio é feito na tela do anúncio, depois de publicar.</p>
         <p>
           <button type="button" id="botaoVeiculos" class="btn btn--secondary">Escolher veículos</button>
           <button type="button" id="botaoCopiarVeiculos" class="btn btn--secondary">Copiar de outra peça</button>
@@ -135,59 +151,6 @@
         <div class="field">
           <label class="field__label" for="observacaoVeiculos">Observação sobre a compatibilidade (opcional)</label>
           <textarea id="observacaoVeiculos" class="input" rows="2" maxlength="500"></textarea>
-        </div>
-        <div id="envioVeiculos" hidden>
-          <p>
-            <button type="button" id="botaoConferirVeiculos" class="btn btn--secondary">Conferir no anúncio</button>
-            <button type="button" id="botaoEnviarVeiculos" class="btn btn--primary" disabled>Enviar veículos ao anúncio</button>
-          </p>
-          <div id="resultadoEnvioVeiculos" role="status"></div>
-          <div id="posicoesVeiculos" hidden>
-            <h3>Posições (opcional)</h3>
-            <p id="resumoPosicoes"></p>
-            <ul id="listaPosicoes" class="posicoes-lista"></ul>
-            <div id="novaPosicao" hidden>
-              <p>Crie uma posição combinando até 4 áreas do veículo.</p>
-              <div class="posicoes-areas" id="areasPosicao" role="group" aria-label="Áreas do veículo"></div>
-              <p><button type="button" id="botaoCriarPosicao" class="btn btn--secondary" disabled>Criar posição</button></p>
-            </div>
-          </div>
-          <div id="noAnuncio" hidden>
-            <h3>Veículos no anúncio</h3>
-            <div class="field">
-              <label class="field__label" for="anuncioOrigem">Copiar de outro anúncio</label>
-              <p class="veiculos-barra">
-                <input type="text" id="anuncioOrigem" class="input" placeholder="MLB1234567890" autocomplete="off">
-                <button type="button" id="botaoVerOrigem" class="btn btn--secondary">Ver anúncio</button>
-                <label><input type="checkbox" id="copiarDetalhes" checked> Com posições e observações</label>
-                <button type="button" id="botaoCopiarAnuncio" class="btn btn--secondary" disabled>Copiar veículos</button>
-              </p>
-              <div id="resultadoCopia" role="status"></div>
-            </div>
-            <p class="veiculos-barra">
-              <input type="search" id="buscaNoAnuncio" class="input" placeholder="Buscar" aria-label="Buscar nos veículos do anúncio">
-              <label><input type="checkbox" id="todosNoAnuncio"> Selecionar todos</label>
-              <span id="contagemNoAnuncio"></span>
-            </p>
-            <p id="avisoNoAnuncio"></p>
-            <div class="veiculos-resultado">
-              <table class="data-table data-table--responsive">
-                <thead><tr><th></th><th>Veículo</th><th>Posição</th><th>Observação</th></tr></thead>
-                <tbody id="linhasNoAnuncio"></tbody>
-              </table>
-            </div>
-            <div class="field">
-              <label class="field__label" for="notaNoAnuncio">Nova observação para os marcados</label>
-              <input type="text" id="notaNoAnuncio" class="input" maxlength="500">
-            </div>
-            <p class="veiculos-barra">
-              <button type="button" class="btn btn--secondary" data-mudar="posicao">Aplicar posições criadas</button>
-              <button type="button" class="btn btn--secondary" data-mudar="semPosicao">Tirar posições</button>
-              <button type="button" class="btn btn--secondary" data-mudar="nota">Salvar observação</button>
-              <button type="button" class="btn btn--quiet" data-mudar="remover">Remover do anúncio</button>
-            </p>
-            <div id="resultadoNoAnuncio" role="status"></div>
-          </div>
         </div>
       </section>
 
@@ -233,15 +196,6 @@
         </p>
         <div id="resultadoValidacao" role="status"></div>
         <div id="resultadoPublicacao" role="status"></div>
-        <div id="acompanhamento" hidden>
-          <p id="situacaoAnuncio"></p>
-          <p>
-            <button type="button" id="botaoSituacao" class="btn btn--secondary">Atualizar situação</button>
-            <button type="button" id="botaoDescricao" class="btn btn--secondary" hidden>Enviar descrição</button>
-            <button type="button" id="botaoPausar" class="btn btn--secondary" hidden>Pausar anúncio</button>
-            <button type="button" id="botaoReativar" class="btn btn--secondary" hidden>Reativar anúncio</button>
-          </p>
-        </div>
       </section>
     </div>
   </main>
@@ -250,12 +204,11 @@
   <script src="../js/supabase-config.js?v=6"></script>
   <script src="../js/auth.js?v=6"></script>
   <script src="../js/moeda-utils.js?v=2"></script>
-  <script src="../js/supabase-service.js?v=41"></script>
-  <script src="../js/ml-anuncio-regras.js?v=6"></script>
+  <script src="../js/supabase-service.js?v=42"></script>
+  <script src="../js/ml-anuncio-regras.js?v=7"></script>
+  <script src="../js/ml-anuncios-comum.js?v=1"></script>
   <script src="../js/ml-veiculos.js?v=2"></script>
-  <script src="../js/ml-no-anuncio.js?v=2"></script>
-  <script src="../js/ml-envio-veiculos.js?v=4"></script>
-  <script src="../js/anunciar.js?v=11"></script>
-  <script src="../js/sidebar.js?v=16"></script>
+  <script src="../js/anunciar.js?v=12"></script>
+  <script src="../js/sidebar.js?v=17"></script>
 </body>
 </html>

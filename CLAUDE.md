@@ -62,11 +62,12 @@ Linguagem de interface:
 
 Secoes e itens oficiais da sidebar (texto sempre visivel):
 
-- Operação: Painel; Produtos; Origens; Vendas; Entradas de estoque; Alertas (com contador).
+- Operação: Painel; Produtos; Origens; Vendas; Entradas de estoque; Anúncios; Alertas (com contador).
 - Gestão: Análises; Tipos de custo; Mercado Livre.
 
 Telas sem item proprio, que deixam ativo o item da sua area:
 
+- Anúncios: `anuncio.html`, `anunciar.html` (Postagem).
 - Produtos: `cadastro-peca.html`, `detalhes-produto.html`, `cadastro-custo.html`.
 - Origens: `cadastro-origem.html`, `detalhes-origem.html`.
 - Vendas: `cadastro-venda.html`, `detalhes-venda.html`.
@@ -136,7 +137,8 @@ Decisoes de 2026-09-24:
 - `ml-retorno` e publica (`verify_jwt = false`), protegida por state de uso unico com 10 minutos.
 - Cadastro de novas contas no Supabase Auth fica DESLIGADO (desligado por Rafael em 2026-12-03): as politicas dao acesso total a quem esta logado.
 - Condicao da peca (`pecas.condicao`, `sql/18`): comeca vazia, sem padrao. `ml_anuncios`: o navegador so le; indice unico impede dois envios ativos da mesma peca.
-- Preparar anuncio (`paginas/anunciar.html`, funcao `ml-preparar`, so GET; pendencias em `js/ml-anuncio-regras.js`): nao publica. A foto da peca pode ser adicionada ali mesmo; os campos da categoria ainda nao sao gravados. Na fase de testes o titulo precisa conter "teste". `anunciar.html` deixa Produtos ativo na sidebar.
+- Preparar anuncio (`paginas/anunciar.html`, funcao `ml-preparar`, so GET; pendencias em `js/ml-anuncio-regras.js`): nao publica. A foto da peca pode ser adicionada ali mesmo; os campos da categoria ainda nao sao gravados. Na fase de testes o titulo precisa conter "teste". `anunciar.html` deixa Anúncios ativo na sidebar.
+- Telas separadas (aprovadas por Rafael em 2026-12-04, previa `previews/anuncios-ui-preview.html`, sem mudanca no banco): `anuncios.html` lista os anuncios (busca, Todos/Ativos/Pausados/Conferir, Atualizar, Pausar, Reativar, Abrir); `anuncio.html?pecaId=` cuida de um anuncio publicado (Resumo e Veiculos compativeis, inclusive enviar, posicoes e copiar); `anunciar.html` e a Postagem, so para criar (sem peca no endereco, escolhe entre as com estoque e sem anuncio). Entradas de estoque tem a coluna Mercado Livre (Atualizar, Reativar, Abrir anuncio, Postar) e a nova entrada no detalhe da peca mostra os mesmos atalhos. Situacao e acoes em comum em `js/ml-anuncios-comum.js`. Ainda um anuncio por peca.
 - Publicar (funcao `ml-publicar`, regras em `_shared/ml-publicar.mjs`): uma tentativa, sem repetir; o envio e gravado em `ml_anuncios` antes de sair; so recusa clara (4xx) libera a peca; tempo esgotado, conflito ou 5xx ficam `sem_resposta` e travam. Condicao, preco, estoque e foto sao lidos no servidor. Sem frete configurado ainda. Nunca encerrar, apagar ou alterar anuncio.
 - Proximas etapas: perguntas, anuncios e vendas; frete e dados de embalagem.
 

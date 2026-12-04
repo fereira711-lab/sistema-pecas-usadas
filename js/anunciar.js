@@ -147,46 +147,15 @@
     tipoAnuncio.innerHTML = `<option value="">${inicial}</option>${tipos.map(item => `<option value="${escaparHtml(item.id)}">${escaparHtml(item.nome)}</option>`).join("")}`;
   }
 
-  function mostrarSituacao() {
-    const publicado = anuncio?.estado === "publicado";
-    const situacao = anuncio?.situacao;
-    el("acompanhamento").hidden = !publicado;
-    el("situacaoAnuncio").textContent = situacao ? regras.resumirSituacao(situacao) : "";
-    el("botaoDescricao").hidden = !(publicado && situacao?.descricao === "nao");
-    // Sem leitura ainda, oferece pausar: o servidor confere a situação antes de escrever.
-    el("botaoPausar").hidden = !publicado || ["paused", "closed"].includes(situacao?.status);
-    el("botaoReativar").hidden = !(publicado && situacao?.status === "paused");
-  }
-
-  async function consultar(acao) {
-    const PERGUNTAS = {
-      descricao: "Enviar a descrição deste anúncio ao Mercado Livre?",
-      pausar: "Pausar este anúncio no Mercado Livre? Ele deixa de vender até ser reativado.",
-      reativar: "Reativar este anúncio no Mercado Livre? Ele volta a vender. Se anunciar mais que o estoque, a quantidade é reduzida."
-    };
-    if (PERGUNTAS[acao] && !window.confirm(PERGUNTAS[acao])) return;
-    const botoes = ["botaoSituacao", "botaoDescricao", "botaoPausar", "botaoReativar"].map(el);
-    botoes.forEach(botao => { botao.disabled = true; });
-    avisar("Consultando o Mercado Livre…");
-    try {
-      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao });
-      anuncio.situacao = resposta.situacao;
-      mostrarSituacao();
-      avisar(resposta.aviso || "Situação atualizada.", resposta.ok === false ? "" : "success");
-    } catch (erro) {
-      console.error("Erro ao consultar o anúncio:", erro);
-      // Depois de uma falha, o envio só volta a ser oferecido após uma nova leitura.
-      if (acao === "descricao") el("botaoDescricao").hidden = true;
-      avisar(erro.message || "Não foi possível consultar.");
-    } finally {
-      botoes.forEach(botao => { botao.disabled = false; });
-    }
-  }
-
   function mostrarAnuncio() {
-    mostrarSituacao();
-    window.mlEnvioVeiculos.mostrar(anuncio?.estado === "publicado");
+    el("avisoPublicado").hidden = !anuncio;
     if (!anuncio) return;
+    el("resumoPublicado").textContent = [
+      anuncio.item_id,
+      anuncio.tipo ? window.mlAnuncios.nomeDoTipo(anuncio.tipo) : "",
+      window.mlAnuncios.classificar(anuncio, saldo).texto
+    ].filter(Boolean).join(" · ");
+    el("linkAnuncio").href = `anuncio.html?pecaId=${encodeURIComponent(peca.id)}`;
     el("resultadoPublicacao").innerHTML = anuncio.estado === "publicado"
       ? `<p><span class="pill pill--success">Publicado</span> ${escaparHtml(anuncio.item_id)}${/^https:\/\//.test(anuncio.link || "") ? ` · <a href="${escaparHtml(anuncio.link)}" target="_blank" rel="noopener">Ver no Mercado Livre</a>` : ""}</p>`
       : `<p><span class="pill pill--warning">Aguardando conferência</span> O envio ficou sem confirmação. Não publique de novo: confira antes no Mercado Livre.</p>`;
@@ -427,6 +396,8 @@
     if (!detalhes && peca.mlFicha?.categoria) return false;
     const opcao = categoria.selectedOptions[0];
     const ficha = {
+      // As posições são escolhidas na tela do anúncio: o que já está na ficha continua.
+      ...peca.mlFicha,
       titulo: titulo.value,
       descricao: descricao.value,
       categoria: detalhes ? { id: categoria.value, nome: opcao.textContent } : null,
@@ -435,8 +406,7 @@
       naoSeAplica: naoSeAplica(),
       garantia: garantia(),
       retirada: el("retiradaLocal").value,
-      ...window.mlVeiculos.ler(),
-      ...window.mlEnvioVeiculos.ler()
+      ...window.mlVeiculos.ler()
     };
     try {
       await window.supabaseService.salvarFichaAnuncio(peca.id, ficha);
@@ -458,7 +428,6 @@
     descricao.value = ficha.descricao ?? descricao.value;
     el("retiradaLocal").value = ficha.retirada || "";
     window.mlVeiculos.definir(ficha);
-    window.mlEnvioVeiculos.definir(ficha);
     if (!ficha.categoria) return;
 
     categoria.innerHTML = `<option value="${escaparHtml(ficha.categoria.id)}">${escaparHtml(ficha.categoria.nome)}</option>`;
@@ -497,7 +466,30 @@
     }
   }
 
+  // Sem peça no endereço: escolhe entre as que têm estoque e ainda não foram anunciadas.
+  async function escolherPeca() {
+    try {
+      const [pecas, entradas, anuncios] = await Promise.all([
+        window.supabaseService.listarPecas(),
+        window.supabaseService.listarEntradasEstoque(),
+        window.supabaseService.listarAnuncios()
+      ]);
+      const anunciadas = new Set((anuncios || []).map(item => Number(item.peca_id)));
+      const livres = (pecas || []).filter(item => !anunciadas.has(Number(item.id))
+        && window.supabaseService.calcularSaldoPeca(item, entradas || []).quantidadeDisponivel > 0);
+      el("resumoPeca").textContent = livres.length ? "Escolha a peça" : "Nenhuma peça com estoque sem anúncio";
+      el("pecaPostagem").innerHTML = livres.map(item => `<option value="${Number(item.id)}">${escaparHtml([item.nome, item.sku].filter(Boolean).join(" · "))}</option>`).join("");
+      el("escolhaPeca").hidden = !livres.length;
+      el("voltarPeca").hidden = true;
+    } catch (erro) {
+      console.error("Erro ao listar as peças:", erro);
+      el("resumoPeca").textContent = "";
+      avisar("Não foi possível listar as peças.");
+    }
+  }
+
   async function carregar() {
+    if (!pecaId) return escolherPeca();
     try {
       const [dados, entradas] = await Promise.all([
         window.supabaseService.buscarPecaPorId(pecaId),
@@ -545,9 +537,7 @@
   el("camposEmbalagem").addEventListener("input", conferir);
   el("camposEmbalagem").addEventListener("change", salvarEmbalagem);
   el("botaoSalvarFicha").addEventListener("click", clicarSalvarFicha);
-  window.mlEnvioVeiculos.iniciar(() => peca.id, salvarFicha);
   window.mlVeiculos.aoMudar(async () => {
-    window.mlEnvioVeiculos.invalidar();
     const salvou = await salvarFicha();
     avisar(salvou ? "Veículos salvos na ficha." : "Não foi possível salvar os veículos. Use Salvar ficha.", salvou ? "success" : "");
   });
@@ -568,9 +558,6 @@
   botaoValidar.addEventListener("click", validar);
   tipoAnuncio.addEventListener("change", conferir);
   botaoPublicar.addEventListener("click", publicar);
-  el("botaoSituacao").addEventListener("click", () => consultar("situacao"));
-  el("botaoDescricao").addEventListener("click", () => consultar("descricao"));
-  el("botaoPausar").addEventListener("click", () => consultar("pausar"));
-  el("botaoReativar").addEventListener("click", () => consultar("reativar"));
+  el("botaoEscolherPeca").addEventListener("click", () => { window.location.href = `anunciar.html?pecaId=${encodeURIComponent(el("pecaPostagem").value)}`; });
   document.addEventListener("auth:sessao-ok", carregar);
 })();

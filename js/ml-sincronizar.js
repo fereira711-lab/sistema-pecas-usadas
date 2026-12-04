@@ -7,7 +7,7 @@
   async function sincronizar(pecaId) {
     const caixa = document.getElementById("avisoAnuncio");
     if (!caixa) return;
-    const link = `<a href="anunciar.html?pecaId=${encodeURIComponent(pecaId)}">Abrir anúncio</a>`;
+    const link = `<a href="anuncio.html?pecaId=${encodeURIComponent(pecaId)}">Abrir anúncio</a>`;
     const repetir = `<button type="button" class="btn btn--primary btn--compact" data-sincronizar="${Number(pecaId)}">Tentar de novo</button> `;
     const mostrar = (situacao, texto, acoes) => {
       caixa.innerHTML = `<p><span class="pill pill--${situacao}">Mercado Livre</span> ${escapar(texto)}</p><p>${acoes}</p>`;
@@ -32,6 +32,43 @@
     }
   }
 
+  // Depois de uma entrada nova: mostra o anúncio da peça com os botões de atualizar e reativar. Nada muda sozinho.
+  async function atalhos(pecaId) {
+    const caixa = document.getElementById("avisoAnuncio");
+    if (!caixa) return;
+    try {
+      const anuncio = await window.supabaseService.buscarAnuncioDaPeca(pecaId);
+      if (!anuncio) { caixa.hidden = true; return; }
+      const entradas = await window.supabaseService.listarEntradasEstoque();
+      desenharAtalhos(caixa, pecaId, anuncio, window.supabaseService.calcularSaldoPeca({ id: pecaId }, entradas || []).quantidadeDisponivel);
+    } catch (erro) {
+      console.error("Erro ao ler o anúncio da peça:", erro);
+      caixa.hidden = true;
+    }
+  }
+
+  let atual = null;
+
+  function desenharAtalhos(caixa, pecaId, anuncio, saldo) {
+    const situacao = window.mlAnuncios.classificar(anuncio, saldo);
+    caixa.innerHTML = `<p><span class="pill pill--${situacao.pilula}">Mercado Livre: ${escapar(situacao.texto)}</span></p><p class="acoes-anuncio">${window.mlAnuncios.botoes(anuncio, pecaId, saldo, { pausar: false, abrir: "Abrir anúncio" })}</p><p role="status" data-recado></p>`;
+    caixa.hidden = false;
+    atual = { caixa, anuncio, saldo };
+  }
+
+  const recado = texto => {
+    const alvo = atual?.caixa.querySelector?.("[data-recado]");
+    if (alvo) alvo.textContent = texto;
+  };
+
+  window.mlAnuncios?.ligar(document.getElementById("avisoAnuncio"), {
+    avisar: recado,
+    concluir(pecaId, resposta) {
+      atual.anuncio.situacao = resposta.situacao;
+      desenharAtalhos(atual.caixa, pecaId, atual.anuncio, atual.saldo);
+    }
+  });
+
   document.getElementById("avisoAnuncio")?.addEventListener("click", evento => {
     const botao = evento.target.closest("[data-sincronizar]");
     if (!botao) return;
@@ -41,6 +78,7 @@
 
   window.mlSincronizar = {
     sincronizar,
+    atalhos,
     esconder() {
       const caixa = document.getElementById("avisoAnuncio");
       if (caixa) caixa.hidden = true;

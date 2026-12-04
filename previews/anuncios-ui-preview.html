@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prévia · Anúncios · Pátio Peças</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/base.css?v=16">
+  <link rel="stylesheet" href="anuncios-ui-preview.css">
+</head>
+<body class="ui-v2">
+  <main class="page">
+    <p class="pill pill--warning">Prévia com dados inventados: nenhum botão faz nada</p>
+
+    <!-- 1. Lista de anúncios -->
+    <header class="page-head">
+      <div class="page-head__text">
+        <h1 class="page-head__title">Anúncios</h1>
+        <p class="page-head__subtitle">3 anúncios · 1 pausado · 1 para conferir</p>
+      </div>
+      <div class="page-head__actions"><button type="button" class="btn btn--primary">Nova postagem</button></div>
+    </header>
+    <div class="toolbar">
+      <div class="toolbar__group"><input class="input" type="search" placeholder="Buscar por SKU, peça ou código do anúncio" aria-label="Buscar"></div>
+      <div class="segmented" role="group" aria-label="Situação">
+        <button type="button" class="segmented__item" aria-pressed="true">Todos <span class="segmented__count">3</span></button>
+        <button type="button" class="segmented__item" aria-pressed="false">Ativos <span class="segmented__count">2</span></button>
+        <button type="button" class="segmented__item" aria-pressed="false">Pausados <span class="segmented__count">1</span></button>
+        <button type="button" class="segmented__item" aria-pressed="false">Conferir <span class="segmented__count">1</span></button>
+      </div>
+    </div>
+    <section class="card card--table" aria-label="Lista de anúncios">
+      <div class="table-wrap">
+        <table class="data-table data-table--responsive">
+          <thead><tr><th>Peça</th><th>Anúncio</th><th>Tipo</th><th class="num">No anúncio</th><th class="num">Estoque</th><th>Situação</th><th><span class="sr-only">Ações</span></th></tr></thead>
+          <tbody>
+            <tr><td data-label="Peça">Cabeçote Onix 1.4 <span class="mono">P-000001</span></td><td data-label="Anúncio" class="mono">MLB5648548089</td><td data-label="Tipo">Clássico</td><td class="num" data-label="No anúncio">1</td><td class="num" data-label="Estoque">0</td><td data-label="Situação"><span class="pill pill--neutral">Pausado</span></td><td class="cell-acoes"><span class="previa-acoes"><button class="btn btn--secondary btn--compact">Atualizar</button><button class="btn btn--secondary btn--compact" disabled>Reativar</button><button class="btn btn--quiet btn--compact">Abrir</button></span></td></tr>
+            <tr><td data-label="Peça">Amortecedor dianteiro <span class="mono">P-000002</span></td><td data-label="Anúncio" class="mono">MLB0000000002</td><td data-label="Tipo">Clássico</td><td class="num" data-label="No anúncio">2</td><td class="num" data-label="Estoque">2</td><td data-label="Situação"><span class="pill pill--success">Ativo</span></td><td class="cell-acoes"><span class="previa-acoes"><button class="btn btn--secondary btn--compact">Atualizar</button><button class="btn btn--secondary btn--compact">Pausar</button><button class="btn btn--quiet btn--compact">Abrir</button></span></td></tr>
+            <tr><td data-label="Peça">Amortecedor dianteiro <span class="mono">P-000002</span></td><td data-label="Anúncio" class="mono">MLB0000000003</td><td data-label="Tipo">Premium</td><td class="num" data-label="No anúncio">3</td><td class="num" data-label="Estoque">2</td><td data-label="Situação"><span class="pill pill--warning">Conferir quantidade</span></td><td class="cell-acoes"><span class="previa-acoes"><button class="btn btn--secondary btn--compact">Atualizar</button><button class="btn btn--secondary btn--compact">Pausar</button><button class="btn btn--quiet btn--compact">Abrir</button></span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. Um anúncio -->
+    <header class="page-head">
+      <div class="page-head__text">
+        <h2 class="page-head__title">Anúncio MLB5648548089</h2>
+        <p class="page-head__subtitle">Cabeçote Onix 1.4 · P-000001</p>
+      </div>
+      <div class="page-head__actions"><button class="btn btn--secondary">Atualizar situação</button><button class="btn btn--primary">Reativar anúncio</button></div>
+    </header>
+    <section class="card">
+      <div class="segmented" role="group" aria-label="Partes do anúncio">
+        <button type="button" class="segmented__item" aria-pressed="true">Resumo</button>
+        <button type="button" class="segmented__item" aria-pressed="false">Veículos compatíveis <span class="segmented__count">35</span></button>
+      </div>
+      <p><span class="pill pill--neutral">Pausado</span> 1 foto · 1 un. no anúncio · estoque 0 · com descrição</p>
+      <p class="previa-acoes"><button class="btn btn--secondary">Ver no Mercado Livre</button><button class="btn btn--secondary">Ver peça</button><button class="btn btn--secondary">Nova entrada de estoque</button></p>
+    </section>
+
+    <!-- 3. Entradas de estoque com atalhos -->
+    <header class="page-head">
+      <div class="page-head__text">
+        <h2 class="page-head__title">Entradas de estoque</h2>
+        <p class="page-head__subtitle">Coluna nova: Mercado Livre</p>
+      </div>
+    </header>
+    <section class="card card--table" aria-label="Entradas de estoque">
+      <div class="table-wrap">
+        <table class="data-table data-table--responsive">
+          <thead><tr><th>Data</th><th>Peça</th><th class="num">Saldo</th><th>Situação</th><th>Mercado Livre</th></tr></thead>
+          <tbody>
+            <tr><td data-label="Data">04/12/2026</td><td data-label="Peça">Cabeçote Onix 1.4 <span class="mono">P-000001</span></td><td class="num" data-label="Saldo">1</td><td data-label="Situação"><span class="pill pill--success">Com saldo</span></td><td data-label="Mercado Livre"><span class="previa-acoes"><span class="pill pill--neutral">Pausado</span><button class="btn btn--secondary btn--compact">Atualizar</button><button class="btn btn--primary btn--compact">Reativar</button><button class="btn btn--quiet btn--compact">Abrir anúncio</button></span></td></tr>
+            <tr><td data-label="Data">01/12/2026</td><td data-label="Peça">Amortecedor dianteiro <span class="mono">P-000002</span></td><td class="num" data-label="Saldo">2</td><td data-label="Situação"><span class="pill pill--success">Com saldo</span></td><td data-label="Mercado Livre"><span class="previa-acoes"><span class="pill pill--success">2 anúncios</span><button class="btn btn--quiet btn--compact">Ver anúncios</button></span></td></tr>
+            <tr><td data-label="Data">28/11/2026</td><td data-label="Peça">Farol esquerdo <span class="mono">P-000003</span></td><td class="num" data-label="Saldo">1</td><td data-label="Situação"><span class="pill pill--success">Com saldo</span></td><td data-label="Mercado Livre"><button class="btn btn--secondary btn--compact">Postar</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Postagem -->
+    <header class="page-head">
+      <div class="page-head__text">
+        <h2 class="page-head__title">Postagem</h2>
+        <p class="page-head__subtitle">Só para criar anúncio novo</p>
+      </div>
+    </header>
+    <section class="card">
+      <p><span class="pill pill--warning">Esta peça já tem 1 anúncio</span> MLB5648548089 · Clássico · Pausado</p>
+      <p class="previa-acoes">Dados · Categoria · Características · Fotos e embalagem · Conferência · <button class="btn btn--primary">Publicar</button></p>
+    </section>
+  </main>
+</body>
+</html>
