@@ -26,7 +26,7 @@
   }
 
   function desenharLinha({ anuncio, nome, sku, saldo }) {
-    const { escapar, classificar, nomeDoTipo, botoes } = window.mlAnuncios;
+    const { escapar, classificar, nomeDoTipo, botoes, marcas } = window.mlAnuncios;
     const situacao = classificar(anuncio, saldo);
     const id = Number(anuncio.peca_id);
     const quantidade = anuncio.situacao?.quantidade;
@@ -36,7 +36,7 @@
       <td data-label="Tipo">${escapar(nomeDoTipo(anuncio.tipo))}</td>
       <td class="num" data-label="No anúncio">${Number.isInteger(quantidade) ? quantidade : "—"}</td>
       <td class="num" data-label="Estoque">${saldo}</td>
-      <td data-label="Situação"><span class="pill pill--${situacao.pilula}">${escapar(situacao.texto)}</span></td>
+      <td data-label="Situação"><span class="pill pill--${situacao.pilula}">${escapar(situacao.texto)}</span> ${marcas(anuncio)}</td>
       <td class="cell-acoes"><span class="row-actions">${botoes(anuncio, id, saldo)}</span></td>
     </tr>`;
   }
@@ -55,10 +55,12 @@
     });
     const pausados = totalDe(linhas, "pausados");
     const duvidas = totalDe(linhas, "conferir");
+    const automaticos = linhas.filter(linha => window.mlAnuncios.temAutomacao(linha.anuncio)).length;
     el("resumoAnuncios").textContent = [
       contar(linhas.length, "anúncio", "anúncios"),
       pausados ? contar(pausados, "pausado", "pausados") : "",
-      duvidas ? `${duvidas} para conferir` : ""
+      duvidas ? `${duvidas} para conferir` : "",
+      automaticos ? `${automaticos} com preço automático` : ""
     ].filter(Boolean).join(" · ");
 
     const mostradas = achadas.filter(linha => !grupo || grupoDe(linha) === grupo);
@@ -66,6 +68,27 @@
     el("tabelaAnuncios").innerHTML = mostradas.length
       ? mostradas.map(desenharLinha).join("")
       : `<tr class="data-table__empty"><td colspan="7">${vazio}</td></tr>`;
+  }
+
+  // Uma leitura por vez, para respeitar o limite de chamadas do Mercado Livre. Só lê.
+  async function atualizarTodos() {
+    const botao = el("botaoAtualizarTodos");
+    const publicados = linhas.filter(linha => linha.anuncio.estado === "publicado");
+    let falhas = 0;
+    botao.disabled = true;
+    for (const [indice, linha] of publicados.entries()) {
+      avisar(`Atualizando ${indice + 1} de ${publicados.length}…`);
+      try {
+        const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: Number(linha.anuncio.peca_id), acao: "situacao" });
+        linha.anuncio.situacao = resposta.situacao;
+        desenhar();
+      } catch (erro) {
+        console.error("Erro ao atualizar o anúncio:", erro);
+        falhas += 1;
+      }
+    }
+    botao.disabled = false;
+    avisar(falhas ? `${falhas} de ${publicados.length} não foram atualizados. Eles mostram a última leitura.` : "Anúncios atualizados.", falhas ? "" : "success");
   }
 
   async function carregar() {
@@ -77,6 +100,7 @@
       ]);
       linhas = montarLinhas(anuncios || [], pecas || [], entradas || []);
       desenhar();
+      el("botaoAtualizarTodos").hidden = !linhas.some(linha => linha.anuncio.estado === "publicado");
     } catch (erro) {
       console.error("Erro ao carregar os anúncios:", erro);
       el("resumoAnuncios").textContent = "";
@@ -84,6 +108,7 @@
     }
   }
 
+  el("botaoAtualizarTodos").addEventListener("click", atualizarTodos);
   el("buscaAnuncios").addEventListener("input", desenhar);
   el("filtroAnuncios").addEventListener("click", evento => {
     const botao = evento.target.closest("[data-grupo]");

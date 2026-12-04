@@ -1,0 +1,54 @@
+/* Prévia do anúncio completo. Só disposição; componentes vêm de css/base.css. */
+.previa-linha,
+.previa-fotos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.previa-fotos {
+  align-items: flex-start;
+}
+
+.page [data-ver][hidden] {
+  display: none;
+}
+
+.page .card {
+  margin-bottom: var(--space-4);
+}
+
+.page .previa-resumo {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.previa-resumo .previa-foto,
+.previa-fotos .previa-foto {
+  width: 160px;
+  height: 160px;
+}
+
+.previa-corpo {
+  flex: 1;
+  min-width: 260px;
+}
+
+.previa-dados {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+}
+
+.previa-dados dt {
+  color: var(--text-muted);
+}
+
+.previa-dados dd {
+  margin: 0;
+  font-weight: 600;
+}

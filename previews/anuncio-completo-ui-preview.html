@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prévia · Anúncio completo · Pátio Peças</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/base.css?v=16">
+  <link rel="stylesheet" href="anuncio-completo-ui-preview.css">
+</head>
+<body class="ui-v2">
+  <main class="page">
+    <p class="pill pill--warning">Prévia com dados inventados: nada é enviado ao Mercado Livre</p>
+
+    <!-- 1. Resumo do anúncio -->
+    <header class="page-head">
+      <div class="page-head__text">
+        <h1 class="page-head__title">Anúncio MLB5648548089</h1>
+        <p class="page-head__subtitle">1. Resumo</p>
+      </div>
+      <div class="page-head__actions">
+        <button type="button" class="btn btn--secondary">Atualizar situação</button>
+        <button type="button" class="btn btn--secondary">Pausar anúncio</button>
+      </div>
+    </header>
+    <p class="previa-linha">
+      <span class="segmented" role="group" aria-label="Partes do anúncio">
+        <button type="button" class="segmented__item" aria-pressed="true">Resumo</button>
+        <button type="button" class="segmented__item" aria-pressed="false">Editar</button>
+        <button type="button" class="segmented__item" aria-pressed="false">Veículos compatíveis <span class="segmented__count">35</span></button>
+      </span>
+      <button type="button" class="btn btn--quiet" id="botaoCampos" aria-expanded="false">Escolher o que mostrar</button>
+    </p>
+
+    <section class="card" id="escolhaCampos" aria-label="Campos mostrados" hidden>
+      <p class="previa-linha">
+        <label><input type="checkbox" checked disabled> SKU</label>
+        <label><input type="checkbox" checked disabled> Título</label>
+        <label><input type="checkbox" checked disabled> Estoque</label>
+        <label><input type="checkbox" data-campo="foto" checked> Foto</label>
+        <label><input type="checkbox" data-campo="preco" checked> Preço</label>
+        <label><input type="checkbox" data-campo="situacao" checked> Situação</label>
+        <label><input type="checkbox" data-campo="tipo" checked> Clássico ou Premium</label>
+        <label><input type="checkbox" data-campo="noanuncio" checked> Quantidade no anúncio</label>
+        <label><input type="checkbox" data-campo="condicao" checked> Condição</label>
+        <label><input type="checkbox" data-campo="categoria"> Categoria</label>
+        <label><input type="checkbox" data-campo="garantia"> Garantia</label>
+        <label><input type="checkbox" data-campo="vendas"> Vendas no Mercado Livre</label>
+        <label><input type="checkbox" data-campo="leitura"> Data da última leitura</label>
+      </p>
+      <p class="card__subtitle">SKU, título e estoque aparecem sempre, primeiro. A escolha vale para este computador.</p>
+    </section>
+
+    <section class="card previa-resumo" aria-label="Resumo do anúncio">
+      <span class="thumb previa-foto" data-ver="foto" role="img" aria-label="Foto da peça">Foto</span>
+      <div class="previa-corpo">
+        <p class="mono">P-000001</p>
+        <h2 class="card__title">Teste - Cabeçote Onix 1.4</h2>
+        <dl class="previa-dados">
+          <div><dt>Estoque</dt><dd>1 un.</dd></div>
+          <div data-ver="preco"><dt>Preço</dt><dd>R$ 850,00</dd></div>
+          <div data-ver="situacao"><dt>Situação</dt><dd><span class="pill pill--success">Ativo</span> <span class="pill pill--info">Preço automático</span></dd></div>
+          <div data-ver="tipo"><dt>Tipo</dt><dd>Premium</dd></div>
+          <div data-ver="noanuncio"><dt>No anúncio</dt><dd>1 un.</dd></div>
+          <div data-ver="condicao"><dt>Condição</dt><dd>Usado</dd></div>
+          <div data-ver="categoria"><dt>Categoria</dt><dd>Cabeçotes de motor</dd></div>
+          <div data-ver="garantia"><dt>Garantia</dt><dd>90 dias</dd></div>
+          <div data-ver="vendas"><dt>Vendas</dt><dd>0</dd></div>
+          <div data-ver="leitura"><dt>Lido em</dt><dd>04/12/2026 15:05</dd></div>
+        </dl>
+        <p class="previa-linha">
+          <button type="button" class="btn btn--secondary">Ver no Mercado Livre</button>
+          <button type="button" class="btn btn--secondary">Ver peça</button>
+          <button type="button" class="btn btn--secondary">Nova entrada de estoque</button>
+        </p>
+      </div>
+    </section>
+
+    <!-- 2. Editar o anúncio inteiro -->
+    <header class="page-head">
+      <div class="page-head__text">
+        <h2 class="page-head__title">2. Editar o anúncio inteiro</h2>
+        <p class="page-head__subtitle">Cada parte salva sozinha, com confirmação</p>
+      </div>
+      <div class="page-head__actions"><button type="button" class="btn btn--secondary">Ler de novo</button></div>
+    </header>
+
+    <section class="card">
+      <h3 class="card__title">Título</h3>
+      <div class="field"><input class="input" value="Teste - Cabeçote Onix 1.4" maxlength="60" aria-label="Título"><span class="field__hint">O Mercado Livre trava o título depois da primeira venda.</span></div>
+      <p><button type="button" class="btn btn--primary">Salvar título</button></p>
+    </section>
+
+    <section class="card">
+      <h3 class="card__title">Preço <span class="pill pill--info">Preço automático</span></h3>
+      <div class="field"><input class="input" value="850,00" disabled aria-label="Preço"><span class="field__hint">O Mercado Livre ajusta entre R$ 800,00 e R$ 900,00. Para mudar aqui, desative a automação no Mercado Livre.</span></div>
+    </section>
+
+    <section class="card">
+      <h3 class="card__title">Fotos</h3>
+      <div class="previa-fotos">
+        <div class="field"><span class="thumb previa-foto">Foto 1</span><span class="field__hint">Capa</span><button type="button" class="btn btn--secondary btn--compact">Tirar</button></div>
+        <div class="field"><span class="thumb previa-foto">Foto 2</span><button type="button" class="btn btn--secondary btn--compact">Usar como capa</button><button type="button" class="btn btn--secondary btn--compact">Tirar</button></div>
+      </div>
+      <p class="previa-linha"><button type="button" class="btn btn--secondary">Adicionar fotos</button><button type="button" class="btn btn--primary">Enviar fotos ao anúncio</button></p>
+    </section>
+
+    <section class="card">
+      <h3 class="card__title">Características</h3>
+      <div class="field-grid">
+        <div class="field"><label class="field__label" for="marca">Marca</label><input id="marca" class="input" value="GM"></div>
+        <div class="field"><label class="field__label" for="numero">Número de peça</label><input id="numero" class="input" value="24578123"></div>
+        <div class="field"><label class="field__label" for="condicao">Condição</label><select id="condicao" class="select"><option>Usado</option></select><span class="field__hint">Travada depois da primeira venda.</span></div>
+        <div class="field"><label class="field__label" for="categoria">Categoria</label><input id="categoria" class="input" value="Cabeçotes de motor" disabled><span class="field__hint">O Mercado Livre não deixa trocar.</span></div>
+      </div>
+      <p><button type="button" class="btn btn--primary">Salvar características</button></p>
+    </section>
+
+    <section class="card">
+      <h3 class="card__title">Venda e envio</h3>
+      <div class="field-grid">
+        <div class="field"><label class="field__label" for="tipo">Tipo de anúncio</label><select id="tipo" class="select"><option>Clássico</option><option selected>Premium</option></select><span class="field__hint">O Mercado Livre deixa trocar uma vez.</span></div>
+        <div class="field"><label class="field__label" for="garantia">Garantia</label><select id="garantia" class="select"><option>Garantia do vendedor, 90 dias</option></select></div>
+        <div class="field"><label class="field__label" for="retirada">Retirar pessoalmente</label><select id="retirada" class="select"><option>Ofereço</option><option>Não ofereço</option></select></div>
+        <div class="field"><label class="field__label" for="peso">Embalagem (cm e kg)</label><input id="peso" class="input" value="40 × 30 × 20 · 8 kg"></div>
+      </div>
+      <p><button type="button" class="btn btn--primary">Salvar venda e envio</button></p>
+    </section>
+
+    <section class="card">
+      <h3 class="card__title">Descrição</h3>
+      <div class="field"><textarea class="input" rows="4" aria-label="Descrição">Anúncio de teste. Não comprar.</textarea></div>
+      <p><button type="button" class="btn btn--primary">Salvar descrição</button></p>
+    </section>
+
+    <!-- 3. Lista -->
+    <header class="page-head">
+      <div class="page-head__text">
+        <h2 class="page-head__title">3. Lista de anúncios</h2>
+        <p class="page-head__subtitle">Usa a mesma escolha de campos do resumo</p>
+      </div>
+    </header>
+    <section class="card card--table" aria-label="Lista de anúncios">
+      <div class="table-wrap">
+        <table class="data-table data-table--responsive">
+          <thead><tr><th>Peça</th><th class="num">Estoque</th><th class="num" data-ver="preco">Preço</th><th data-ver="situacao">Situação</th><th data-ver="tipo">Tipo</th><th class="num" data-ver="noanuncio">No anúncio</th><th data-ver="condicao">Condição</th><th data-ver="categoria">Categoria</th><th data-ver="garantia">Garantia</th><th class="num" data-ver="vendas">Vendas</th><th data-ver="leitura">Lido em</th><th><span class="sr-only">Ações</span></th></tr></thead>
+          <tbody>
+            <tr><td data-label="Peça"><span class="item-cell"><span class="thumb" data-ver="foto">Foto</span><span class="item-cell__text"><span class="item-cell__name">Teste - Cabeçote Onix 1.4</span><span class="item-cell__meta mono">P-000001 · MLB5648548089</span></span></span></td><td class="num" data-label="Estoque">1</td><td class="num" data-label="Preço" data-ver="preco">R$ 850,00</td><td data-label="Situação" data-ver="situacao"><span class="pill pill--success">Ativo</span> <span class="pill pill--info">Preço automático</span></td><td data-label="Tipo" data-ver="tipo">Premium</td><td class="num" data-label="No anúncio" data-ver="noanuncio">1</td><td data-label="Condição" data-ver="condicao">Usado</td><td data-label="Categoria" data-ver="categoria">Cabeçotes</td><td data-label="Garantia" data-ver="garantia">90 dias</td><td class="num" data-label="Vendas" data-ver="vendas">0</td><td data-label="Lido em" data-ver="leitura">04/12 15:05</td><td class="cell-acoes"><button type="button" class="btn btn--quiet btn--compact">Abrir</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script>
+    const marcas = [...document.querySelectorAll("[data-campo]")];
+    const aplicar = () => marcas.forEach(marca => document.querySelectorAll(`[data-ver="${marca.dataset.campo}"]`).forEach(item => { item.hidden = !marca.checked; }));
+    marcas.forEach(marca => marca.addEventListener("change", aplicar));
+    document.getElementById("botaoCampos").addEventListener("click", evento => {
+      const caixa = document.getElementById("escolhaCampos");
+      caixa.hidden = !caixa.hidden;
+      evento.target.setAttribute("aria-expanded", String(!caixa.hidden));
+    });
+    aplicar();
+  </script>
+</body>
+</html>

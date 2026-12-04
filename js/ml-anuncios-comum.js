@@ -27,6 +27,24 @@
     return { texto: nomes[situacao.status] || situacao.status, pilula: "warning", grupo: "conferir" };
   }
 
+  const temAutomacao = anuncio => anuncio?.situacao?.automacao?.tem === "sim";
+
+  // Marcas ao lado da situação.
+  function marcas(anuncio) {
+    return temAutomacao(anuncio) ? '<span class="pill pill--info" title="O Mercado Livre controla o preço deste anúncio">Preço automático</span>' : "";
+  }
+
+  // O que a pessoa precisa saber sobre a automação; "" quando a leitura confirmou que não há.
+  function avisoDeAutomacao(anuncio) {
+    const automacao = anuncio?.situacao?.automacao;
+    if (!automacao || automacao.tem === "indefinida") return "Não foi possível verificar se há automação de preço. Confira no Mercado Livre antes de mudar o preço.";
+    if (automacao.tem !== "sim") return "";
+    const moeda = valor => window.moedaUtils.formatarMoedaBR(valor);
+    const faixa = automacao.minimo && automacao.maximo ? ` entre ${moeda(automacao.minimo)} e ${moeda(automacao.maximo)}` : "";
+    const parada = automacao.status && automacao.status.toUpperCase() !== "ACTIVE" ? ` (situação informada: ${automacao.status})` : "";
+    return `Automação de preço${parada}: o Mercado Livre ajusta o preço${faixa}. Para mudar o preço, desative a automação no Mercado Livre.`;
+  }
+
   // Sem leitura ainda, oferece pausar: o servidor confere a situação antes de escrever.
   function acoesPossiveis(anuncio) {
     const publicado = anuncio?.estado === "publicado";
@@ -79,5 +97,5 @@
     });
   }
 
-  window.mlAnuncios = { nomeDoTipo, classificar, acoesPossiveis, botoes, executar, ligar, escapar };
+  window.mlAnuncios = { nomeDoTipo, classificar, temAutomacao, marcas, avisoDeAutomacao, acoesPossiveis, botoes, executar, ligar, escapar };
 })();

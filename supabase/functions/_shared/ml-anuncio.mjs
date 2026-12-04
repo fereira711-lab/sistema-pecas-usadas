@@ -45,6 +45,16 @@ function lerEdicao(pedido) {
   return { preco, descricao: novoTexto };
 }
 
+// Automação de preço do Mercado Livre. 404 = não há; resposta que não permite afirmar = "indefinida".
+function lerAutomacao(resposta) {
+  if (resposta.status === 404) return { tem: "nao" };
+  const corpo = resposta.status === 200 ? resposta.corpo : null;
+  const regra = corpo?.item_rule?.rule_id ?? corpo?.rule_id;
+  if (!corpo || !(corpo.status || regra || corpo.min_price)) return { tem: "indefinida" };
+  const numero = valor => (typeof valor === "number" ? valor : null);
+  return { tem: "sim", status: texto(corpo.status), minimo: numero(corpo.min_price), maximo: numero(corpo.max_price) };
+}
+
 // "sim", "nao" ou "indefinida" (resposta que não permite afirmar nada).
 function temDescricao(resposta) {
   if (resposta.status === 404) return "nao";
@@ -80,6 +90,8 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
   const lida = await ler(`${caminho}/description`);
   let descricao = temDescricao(lida);
   let textoAtual = descricao === "sim" ? textoDaDescricao(lida) : "";
+  // A leitura da automação nunca impede as outras ações.
+  const automacao = lerAutomacao(await ler(`/pricing-automation/items/${registro.item_id}/automation`));
   let aviso = null;
   let ok = true;
   let mudou = false;
@@ -184,6 +196,9 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
     const mudaPreco = edicao.preco !== null && edicao.preco !== item.corpo.price;
     const mudaTexto = edicao.descricao !== null && edicao.descricao !== textoAtual;
     if (!["active", "paused"].includes(texto(item.corpo.status))) return falha(409, "Só anúncio ativo ou pausado pode ser editado. Nada foi enviado.");
+    if (mudaPreco && automacao.tem === "sim") {
+      return falha(409, "Este anúncio tem automação de preço no Mercado Livre. Desative a automação lá para mudar o preço. Nada foi enviado.");
+    }
     if (mudaPreco && Number(pedido.conferido?.preco) !== item.corpo.price) {
       return falha(409, "O preço no Mercado Livre mudou. Atualize antes de salvar. Nada foi enviado.");
     }
@@ -227,6 +242,7 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
     quantidade: Number.isInteger(item.corpo.available_quantity) ? item.corpo.available_quantity : null,
     preco: typeof item.corpo.price === "number" ? item.corpo.price : null,
     descricao,
+    automacao,
     lidaEm: new Date(agora).toISOString()
   };
 

@@ -13,7 +13,7 @@ const ENV = { SUPABASE_URL: "https://projeto.exemplo", ML_CLIENT_ID: "app", ML_C
 const REGISTRO = { id: 3, estado: "publicado", item_id: "MLB999", enviado: { descricao: "Anúncio de teste." }, resposta: { anuncio: { id: "MLB999" } } };
 const ITEM = { seller_id: 3683311088, status: "paused", sub_status: ["picture_download_pending"], pictures: [{ id: "a" }] };
 
-function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}], envio = [201, {}], dono = { id: 3683311088, tags: ["test_user"] }, saldo = 1, depois = null, mudanca = [200, {}] } = {}) {
+function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}], envio = [201, {}], dono = { id: 3683311088, tags: ["test_user"] }, saldo = 1, depois = null, mudanca = [200, {}], automacao = [404, {}] } = {}) {
   let atual = item[1];
   let descricaoAtual = descricao;
   const chamadas = [];
@@ -29,6 +29,7 @@ function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}
     chamadas.push({ caminho, metodo: opcoes.method, corpo: opcoes.body && JSON.parse(opcoes.body) });
     let resposta;
     if (caminho === "/users/me") resposta = [200, dono];
+    else if (caminho.startsWith("/pricing-automation/")) resposta = automacao;
     else if (caminho.endsWith("/description")) {
       resposta = opcoes.method === "GET" ? descricaoAtual : envio;
       // Descrição aceita passa a ser a lida em seguida.
@@ -340,4 +341,24 @@ test("editar: preço recusado não grava e segura a descrição", async () => {
   assert.match(corpo.aviso, /price not allowed.*descrição não foi enviada/);
   assert.equal(falso.gravados[0].preco, undefined);
   assert.equal(falso.gravados[0].enviado, undefined);
+});
+
+test("automação de preço: é marcada, trava o preço e dúvida não vira certeza", async () => {
+  const casos = [
+    [[404, {}], "nao"],
+    [[200, { status: "ACTIVE", min_price: 10, max_price: 20 }], "sim"],
+    [[200, {}], "indefinida"],
+    [[500, null], "indefinida"],
+    [[null], "indefinida"]
+  ];
+  for (const [automacao, esperado] of casos) {
+    const { corpo } = await cenario({ automacao }).consultar("situacao");
+    assert.equal(corpo.situacao.automacao.tem, esperado, JSON.stringify(automacao));
+  }
+
+  const falso = cenario({ item: [200, EDITAVEL], descricao: COM_TEXTO, automacao: [200, { status: "ACTIVE" }] });
+  const { status, corpo } = await falso.consultar("editar", { preco: EDITAVEL.price + 1, conferido: { preco: EDITAVEL.price } });
+  assert.equal(status, 409);
+  assert.match(corpo.erro, /automação de preço/);
+  assert.equal(falso.escritas().length, 0);
 });

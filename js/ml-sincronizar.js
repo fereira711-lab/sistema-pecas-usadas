@@ -51,7 +51,7 @@
 
   function desenharAtalhos(caixa, pecaId, anuncio, saldo) {
     const situacao = window.mlAnuncios.classificar(anuncio, saldo);
-    caixa.innerHTML = `<p><span class="pill pill--${situacao.pilula}">Mercado Livre: ${escapar(situacao.texto)}</span></p><p class="acoes-anuncio">${window.mlAnuncios.botoes(anuncio, pecaId, saldo, { pausar: false, abrir: "Abrir anúncio" })}</p><p role="status" data-recado></p>`;
+    caixa.innerHTML = `<p><span class="pill pill--${situacao.pilula}">Mercado Livre: ${escapar(situacao.texto)}</span> ${window.mlAnuncios.marcas(anuncio)}</p><p class="acoes-anuncio">${window.mlAnuncios.botoes(anuncio, pecaId, saldo, { pausar: false, abrir: "Abrir anúncio" })}</p><p role="status" data-recado></p>`;
     caixa.hidden = false;
     atual = { caixa, anuncio, saldo };
   }

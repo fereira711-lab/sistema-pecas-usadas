@@ -188,7 +188,7 @@ function renderizarMercadoLivre(pecaId) {
   }
   const situacao = window.mlAnuncios.classificar(anuncio, saldo);
   return `<div class="celula-anuncio">
-    <span class="pill pill--${situacao.pilula}">${escaparHtml(situacao.texto)}</span>
+    <span class="pill pill--${situacao.pilula}">${escaparHtml(situacao.texto)}</span> ${window.mlAnuncios.marcas(anuncio)}
     <span class="row-actions">${window.mlAnuncios.botoes(anuncio, pecaId, saldo, { pausar: false, abrir: "Abrir anúncio" })}</span>
   </div>`;
 }

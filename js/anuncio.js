@@ -7,8 +7,10 @@
   let peca = null;
   let saldo = 0;
   let anuncio = null;
-  // Preço e descrição como o Mercado Livre devolveu na última leitura da aba Editar.
+  // Preço e descrição como o Mercado Livre devolveu na última leitura.
   let lido = null;
+  // Uma leitura por vez: abrir a tela e a aba Editar usam a mesma.
+  let leitura = null;
 
   function avisar(texto, tipo = "") {
     el("mensagemAnuncio").textContent = texto;
@@ -21,6 +23,16 @@
     const pode = window.mlAnuncios.acoesPossiveis(anuncio);
     el("pilulaAnuncio").textContent = situacao.texto;
     el("pilulaAnuncio").className = `pill pill--${situacao.pilula}`;
+    el("marcasAnuncio").innerHTML = window.mlAnuncios.marcas(anuncio);
+    const sobreAutomacao = publicado && anuncio.situacao ? window.mlAnuncios.avisoDeAutomacao(anuncio) : "";
+    el("avisoAutomacao").textContent = sobreAutomacao;
+    el("avisoAutomacao").hidden = !sobreAutomacao;
+    // Preço controlado pela automação não é editado aqui.
+    const automatico = window.mlAnuncios.temAutomacao(anuncio);
+    el("precoAnuncio").disabled = automatico;
+    el("precoNaPeca").disabled = automatico;
+    el("avisoPrecoAutomatico").textContent = sobreAutomacao;
+    el("avisoPrecoAutomatico").hidden = !sobreAutomacao;
     el("tipoDoAnuncio").textContent = anuncio.tipo ? window.mlAnuncios.nomeDoTipo(anuncio.tipo) : "";
     el("situacaoAnuncio").textContent = !publicado
       ? "O envio ficou sem confirmação. Não publique de novo: confira antes no Mercado Livre."
@@ -82,7 +94,7 @@
     el("abaResumo").hidden = botao.dataset.aba !== "resumo";
     el("abaEditar").hidden = botao.dataset.aba !== "editar";
     el("abaVeiculos").hidden = botao.dataset.aba !== "veiculos";
-    if (botao.dataset.aba === "editar" && !lido) lerParaEditar();
+    if (botao.dataset.aba === "editar" && !lido) atualizar();
   }
 
   function preencherEdicao(resposta) {
@@ -98,7 +110,7 @@
     const preco = Number(el("precoAnuncio").value);
     const descricao = el("textoDescricao").value.trim();
     const mudancas = {
-      ...(preco > 0 && preco !== lido.preco ? { preco } : {}),
+      ...(!window.mlAnuncios.temAutomacao(anuncio) && preco > 0 && preco !== lido.preco ? { preco } : {}),
       ...(descricao && descricao !== lido.descricao.trim() ? { descricao } : {})
     };
     return Object.keys(mudancas).length ? mudancas : null;
@@ -106,25 +118,32 @@
 
   const conferirEdicao = () => { el("botaoSalvarEdicao").disabled = !alteracoes(); };
 
-  // Os campos só são preenchidos com o que está no Mercado Livre agora.
-  async function lerParaEditar() {
-    if (anuncio.estado !== "publicado") return;
-    lido = null;
-    conferirEdicao();
-    el("botaoLerEdicao").disabled = true;
-    avisar("Lendo o anúncio no Mercado Livre…");
-    try {
-      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "situacao" });
-      anuncio.situacao = resposta.situacao;
-      preencherEdicao(resposta);
-      mostrar();
-      avisar("");
-    } catch (erro) {
-      console.error("Erro ao ler o anúncio para editar:", erro);
-      avisar(erro.message || "Não foi possível ler o anúncio.");
-    } finally {
-      el("botaoLerEdicao").disabled = false;
-    }
+  // Lê o anúncio no Mercado Livre sem alterar nada; os campos só são preenchidos com o que está lá agora.
+  function atualizar({ recado = false } = {}) {
+    if (anuncio.estado !== "publicado") return null;
+    leitura ??= (async () => {
+      lido = null;
+      conferirEdicao();
+      el("botaoLerEdicao").disabled = true;
+      el("botaoSituacao").disabled = true;
+      // O recado da postagem continua na tela enquanto a leitura acontece.
+      if (!recado) avisar("Atualizando pelo Mercado Livre…");
+      try {
+        const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "situacao" });
+        anuncio.situacao = resposta.situacao;
+        preencherEdicao(resposta);
+        mostrar();
+        if (!recado) avisar("");
+      } catch (erro) {
+        console.error("Erro ao atualizar o anúncio:", erro);
+        avisar(`${erro.message || "Não foi possível ler o anúncio."} A tela mostra a última leitura.`);
+      } finally {
+        el("botaoLerEdicao").disabled = false;
+        el("botaoSituacao").disabled = false;
+        leitura = null;
+      }
+    })();
+    return leitura;
   }
 
   async function salvarEdicao() {
@@ -133,6 +152,7 @@
     const resumo = [
       "Salvar no Mercado Livre?",
       mudancas.preco ? `Preço: ${window.moedaUtils.formatarMoedaBR(lido.preco)} → ${window.moedaUtils.formatarMoedaBR(mudancas.preco)}` : "",
+      mudancas.preco ? window.mlAnuncios.avisoDeAutomacao(anuncio) : "",
       mudancas.descricao ? "Descrição: o texto atual será substituído." : ""
     ].filter(Boolean).join("\n");
     if (!window.confirm(resumo)) return;
@@ -171,7 +191,9 @@
   function mostrarRecado() {
     const recado = JSON.parse(window.sessionStorage.getItem("ml:recadoAnuncio") || "null");
     window.sessionStorage.removeItem("ml:recadoAnuncio");
-    if (Number(recado?.pecaId) === pecaId) avisar(recado.texto, recado.tipo);
+    if (Number(recado?.pecaId) !== pecaId) return false;
+    avisar(recado.texto, recado.tipo);
+    return true;
   }
 
   async function carregar() {
@@ -202,7 +224,7 @@
       contarVeiculos();
       el("conteudoAnuncio").hidden = false;
       mostrar();
-      mostrarRecado();
+      await atualizar({ recado: mostrarRecado() });
     } catch (erro) {
       console.error("Erro ao carregar o anúncio:", erro);
       el("resumoPeca").textContent = "";
@@ -223,7 +245,7 @@
   el("abasAnuncio").addEventListener("click", trocarAba);
   el("precoAnuncio").addEventListener("input", conferirEdicao);
   el("textoDescricao").addEventListener("input", conferirEdicao);
-  el("botaoLerEdicao").addEventListener("click", lerParaEditar);
+  el("botaoLerEdicao").addEventListener("click", () => atualizar());
   el("botaoSalvarEdicao").addEventListener("click", salvarEdicao);
   Object.entries(BOTOES).forEach(([id, acao]) => el(id).addEventListener("click", () => agir(acao)));
   document.addEventListener("auth:sessao-ok", carregar);
