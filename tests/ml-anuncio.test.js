@@ -10,13 +10,15 @@ const ENV = { SUPABASE_URL: "https://projeto.exemplo", ML_CLIENT_ID: "app", ML_C
 const REGISTRO = { id: 3, estado: "publicado", item_id: "MLB999", enviado: { descricao: "Anúncio de teste." }, resposta: { anuncio: { id: "MLB999" } } };
 const ITEM = { seller_id: 3683311088, status: "paused", sub_status: ["picture_download_pending"], pictures: [{ id: "a" }] };
 
-function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}], envio = [201, {}], dono = { id: 3683311088, tags: ["test_user"] } } = {}) {
+function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}], envio = [201, {}], dono = { id: 3683311088, tags: ["test_user"] }, saldo = 1, depois = null, mudanca = [200, {}] } = {}) {
+  let atual = item[1];
   const chamadas = [];
   const gravados = [];
   const banco = {
     async lerConexao() { return { ml_user_id: "3683311088", situacao: "conectada", access_token: "acesso", expira_em: null }; },
     async lerAnuncioAtivo() { return registro; },
-    async atualizarAnuncio(id, mudanca) { gravados.push({ id, ...mudanca }); }
+    async atualizarAnuncio(id, mudanca) { gravados.push({ id, ...mudanca }); },
+    async lerPecaParaAnuncio() { return { saldo }; }
   };
   const buscar = async (url, opcoes) => {
     const caminho = new URL(url).pathname;
@@ -24,7 +26,11 @@ function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}
     let resposta;
     if (caminho === "/users/me") resposta = [200, dono];
     else if (caminho.endsWith("/description")) resposta = opcoes.method === "GET" ? descricao : envio;
-    else resposta = item;
+    else if (opcoes.method === "PUT") {
+      resposta = mudanca;
+      // O anúncio falso aplica o que foi aceito, para a releitura refletir a escrita.
+      if (mudanca[0] === 200) atual = { ...atual, ...JSON.parse(opcoes.body) };
+    } else resposta = depois && chamadas.some(chamada => chamada.metodo === "PUT") ? depois : [item[0], atual];
     if (resposta[0] === null) throw new Error("sem resposta");
     return { status: resposta[0], json: async () => resposta[1] };
   };
@@ -80,5 +86,110 @@ test("descrição: sem confirmação não é dada como enviada nem repetida", as
     assert.equal(corpo.situacao.descricao, "indefinida");
     assert.match(corpo.aviso, /não foi confirmada/);
     assert.equal(falso.escritas().length, 1);
+  }
+});
+
+const ATIVO = { ...ITEM, status: "active", sub_status: [], available_quantity: 1 };
+const PAUSADO = { ...ATIVO, status: "paused" };
+const corpos = falso => falso.escritas().map(chamada => chamada.corpo);
+
+test("pausar: um envio só com o status e a situação vem da releitura", async () => {
+  const falso = cenario({ item: [200, ATIVO] });
+  const { corpo } = await falso.consultar("pausar");
+
+  assert.deepEqual(falso.escritas(), [{ caminho: "/items/MLB999", metodo: "PUT", corpo: { status: "paused" } }]);
+  assert.equal(corpo.ok, true);
+  assert.equal(corpo.situacao.status, "paused");
+  assert.equal(falso.gravados[0].resposta.situacao.status, "paused");
+});
+
+test("pausar e reativar: não escreve se já está, se encerrado, sem estoque ou se a conta não confere", async () => {
+  const casos = [
+    ["pausar", { item: [200, PAUSADO] }],
+    ["pausar", { item: [200, { ...ATIVO, status: "closed" }] }],
+    ["pausar", { item: [200, ATIVO], dono: { id: 2645916034, tags: [] } }],
+    ["pausar", { item: [200, { ...ATIVO, seller_id: 2645916034 }] }],
+    ["reativar", { item: [200, ATIVO] }],
+    ["reativar", { item: [200, PAUSADO], saldo: 0 }]
+  ];
+
+  for (const [acao, caso] of casos) {
+    const falso = cenario(caso);
+    await falso.consultar(acao);
+    assert.equal(falso.escritas().length, 0, `${acao} ${JSON.stringify(caso)}`);
+  }
+});
+
+test("reativar: ajusta antes a quantidade que passa do estoque ou está zerada", async () => {
+  const casos = [
+    [1, 1, [{ status: "active" }]],
+    [3, 2, [{ available_quantity: 2 }, { status: "active" }]],
+    [0, 2, [{ available_quantity: 2 }, { status: "active" }]]
+  ];
+
+  for (const [anunciada, saldo, esperado] of casos) {
+    const falso = cenario({ item: [200, { ...PAUSADO, available_quantity: anunciada }], saldo });
+    const { corpo } = await falso.consultar("reativar");
+
+    assert.deepEqual(corpos(falso), esperado);
+    assert.equal(corpo.aviso, "Anúncio reativado.");
+  }
+});
+
+test("reativar: se o ajuste da quantidade falha, não reativa", async () => {
+  const falso = cenario({ item: [200, { ...PAUSADO, available_quantity: 3 }], saldo: 2, mudanca: [400, { message: "não" }] });
+  const { corpo } = await falso.consultar("reativar");
+
+  assert.deepEqual(corpos(falso), [{ available_quantity: 2 }]);
+  assert.equal(corpo.ok, false);
+});
+
+test("sincronizar: estoque zerado pausa; estoque menor reduz a quantidade", async () => {
+  const zerado = cenario({ item: [200, ATIVO], saldo: 0 });
+  const pausa = (await zerado.consultar("sincronizar")).corpo;
+  assert.deepEqual(corpos(zerado), [{ status: "paused" }]);
+  assert.equal(pausa.mudou, true);
+
+  const menor = cenario({ item: [200, { ...ATIVO, available_quantity: 3 }], saldo: 2 });
+  const ajuste = (await menor.consultar("sincronizar")).corpo;
+  assert.deepEqual(corpos(menor), [{ available_quantity: 2 }]);
+  assert.equal(ajuste.situacao.quantidade, 2);
+  assert.equal(ajuste.aviso, "Quantidade do anúncio ajustada para 2.");
+});
+
+test("sincronizar: nunca aumenta nem reativa, e não escreve sem necessidade", async () => {
+  const casos = [
+    { item: [200, ATIVO], saldo: 1 },
+    { item: [200, ATIVO], saldo: 5 },
+    { item: [200, PAUSADO], saldo: 5 },
+    { item: [200, PAUSADO], saldo: 0 },
+    { item: [200, { ...ATIVO, status: "closed" }], saldo: 0 }
+  ];
+
+  for (const caso of casos) {
+    const falso = cenario(caso);
+    const { corpo } = await falso.consultar("sincronizar");
+    assert.equal(falso.escritas().length, 0, JSON.stringify(caso));
+    assert.equal(corpo.ok, true);
+    assert.equal(corpo.mudou, false);
+  }
+});
+
+test("sincronizar: dúvida ou falha nunca é dada como ajustada", async () => {
+  const casos = [
+    { item: [200, { ...ATIVO, status: "under_review" }], saldo: 0 },
+    { item: [200, { ...ATIVO, available_quantity: undefined }], saldo: 1 },
+    { item: [200, ATIVO], saldo: 0, mudanca: [500, null] },
+    { item: [200, ATIVO], saldo: 0, mudanca: [null] },
+    // Aceito pelo Mercado Livre, mas a releitura continua igual.
+    { item: [200, { ...ATIVO, available_quantity: 3 }], saldo: 2, depois: [200, { ...ATIVO, available_quantity: 3 }] }
+  ];
+
+  for (const caso of casos) {
+    const falso = cenario(caso);
+    const { corpo } = await falso.consultar("sincronizar");
+    assert.equal(corpo.ok, false, JSON.stringify(caso));
+    assert.ok(corpo.aviso);
+    assert.ok(falso.escritas().length <= 1);
   }
 });

@@ -370,6 +370,38 @@ function atualizarResumo() {
   notaCustoVenda.textContent = "O custo vem da entrada mais antiga desta peça e é confirmado ao registrar.";
 }
 
+// ---- Anúncio no Mercado Livre ----
+
+// Depois de uma venda, o anúncio acompanha o estoque: quem lê o saldo e decide é a função ml-anuncio
+// (pausa com estoque zerado, reduz a quantidade quando anuncia mais que o estoque). Falha nunca fica calada.
+async function sincronizarAnuncio(pecaId) {
+  const caixa = document.getElementById("avisoAnuncioVenda");
+  if (!caixa) return;
+  const link = `<a href="anunciar.html?pecaId=${encodeURIComponent(pecaId)}">Abrir anúncio</a>`;
+  const repetir = `<button type="button" class="btn btn--primary btn--compact" data-sincronizar="${Number(pecaId)}">Tentar de novo</button> `;
+  const mostrar = (situacao, textoAviso, acoes) => {
+    caixa.innerHTML = `<p><span class="pill pill--${situacao}">Mercado Livre</span> ${escaparHtml(textoAviso)}</p><p>${acoes}</p>`;
+    caixa.hidden = false;
+  };
+
+  try {
+    const anuncio = await window.supabaseService.buscarAnuncioDaPeca(pecaId);
+    if (!anuncio) { caixa.hidden = true; return; }
+    if (anuncio.estado !== "publicado") {
+      mostrar("warning", "Esta peça tem um envio sem confirmação. Confira no Mercado Livre.", link);
+      return;
+    }
+    mostrar("neutral", "Ajustando o anúncio…", "");
+    const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId, acao: "sincronizar" });
+    if (resposta.ok !== false && !resposta.mudou) caixa.hidden = true;
+    else if (resposta.ok === false) mostrar("warning", resposta.aviso, repetir + link);
+    else mostrar("success", resposta.aviso, link);
+  } catch (erro) {
+    console.error("Erro ao ajustar o anúncio da peça:", erro);
+    mostrar("warning", `O anúncio pode estar com o estoque antigo. ${erro.message || "Não foi possível ajustar."}`, repetir + link);
+  }
+}
+
 // ---- Registrar ----
 
 function validarVenda() {
@@ -440,6 +472,8 @@ async function registrarVenda() {
   registrando = true;
   botaoRegistrarVenda.disabled = true;
   mostrarMensagem("Registrando venda…", "success");
+  const avisoAnterior = document.getElementById("avisoAnuncioVenda");
+  if (avisoAnterior) avisoAnterior.hidden = true;
 
   try {
     const resultado = await window.supabaseService.salvarVenda(venda);
@@ -451,6 +485,7 @@ async function registrarVenda() {
       "success"
     );
     campoBuscaPecaVenda.focus();
+    await sincronizarAnuncio(venda.pecaId);
   } catch (erroRegistro) {
     console.error("Erro ao registrar venda:", erroRegistro);
     mostrarMensagem(`Não foi possível registrar a venda: ${escaparHtml(erroRegistro?.message || "erro desconhecido")}`);
@@ -542,6 +577,14 @@ listaCustosVenda?.addEventListener("click", evento => {
 });
 
 botaoAdicionarCustoVenda?.addEventListener("click", () => adicionarLinhaCusto());
+
+document.getElementById("avisoAnuncioVenda")?.addEventListener("click", evento => {
+  const botao = evento.target.closest("[data-sincronizar]");
+  if (botao) {
+    botao.disabled = true;
+    sincronizarAnuncio(Number(botao.dataset.sincronizar));
+  }
+});
 
 formVenda?.addEventListener("submit", evento => {
   evento.preventDefault();

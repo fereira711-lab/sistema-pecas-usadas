@@ -1,9 +1,16 @@
-// Anúncio já publicado: ler a situação no Mercado Livre e enviar a descrição que faltou.
-// Só por clique de uma pessoa. A leitura não altera nada; a descrição é uma tentativa, sem repetir,
-// e só sai quando o Mercado Livre confirma que o anúncio está sem descrição. Nunca encerra nem apaga.
+// Anúncio já publicado: ler a situação, enviar a descrição que faltou, pausar, reativar e acompanhar o estoque.
+// Tudo parte de uma ação de uma pessoa: um clique ou o registro de uma venda ("sincronizar").
+// A leitura não altera nada; cada escrita é uma tentativa, sem repetir. A descrição só sai quando o
+// Mercado Livre confirma que o anúncio está sem ela. "sincronizar" só pausa (estoque zerado) ou reduz a
+// quantidade: nunca aumenta nem reativa. Nunca encerra nem apaga.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 
 const TEMPO_ENVIO_MS = 30 * 1000;
+// De qual situação cada ação parte e aonde chega.
+const MUDANCAS = {
+  pausar: { de: "active", para: "paused", feito: "Anúncio pausado.", jaEsta: "O anúncio já está pausado.", outra: "Só um anúncio ativo pode ser pausado." },
+  reativar: { de: "paused", para: "active", feito: "Anúncio reativado.", jaEsta: "O anúncio já está ativo.", outra: "Só um anúncio pausado pode ser reativado." }
+};
 
 function texto(valor) {
   return typeof valor === "string" ? valor.trim() : "";
@@ -11,6 +18,11 @@ function texto(valor) {
 
 function falha(status, erro) {
   return { status, corpo: { erro } };
+}
+
+function motivo(corpo) {
+  const causa = (Array.isArray(corpo?.cause) ? corpo.cause : []).map(item => texto(item?.message)).find(Boolean);
+  return causa || texto(corpo?.message) || "motivo não informado";
 }
 
 // "sim", "nao" ou "indefinida" (resposta que não permite afirmar nada).
@@ -23,7 +35,7 @@ function temDescricao(resposta) {
 export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Date.now() }) {
   const pecaId = Number(pedido?.pecaId);
   const acao = pedido?.acao;
-  if (!Number.isInteger(pecaId) || pecaId <= 0 || !["situacao", "descricao"].includes(acao)) return falha(400, "Pedido inválido.");
+  if (!Number.isInteger(pecaId) || pecaId <= 0 || !["situacao", "descricao", "pausar", "reativar", "sincronizar"].includes(acao)) return falha(400, "Pedido inválido.");
 
   const registro = await banco.lerAnuncioAtivo(pecaId);
   if (!registro || registro.estado !== "publicado" || !/^MLB\d+$/.test(texto(registro.item_id))) {
@@ -39,12 +51,90 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
   const ler = caminho => chamar(buscar, caminho, { method: "GET", headers: autorizacao });
   const caminho = `/items/${registro.item_id}`;
 
-  const item = await ler(caminho);
+  let item = await ler(caminho);
   if (item.status !== 200 || !item.corpo) return falha(502, "Não foi possível ler o anúncio no Mercado Livre.");
   if (String(item.corpo.seller_id) !== CONTA_TESTE) return falha(409, "O anúncio não é da conta de teste.");
 
   let descricao = temDescricao(await ler(`${caminho}/description`));
   let aviso = null;
+  let ok = true;
+  let mudou = false;
+
+  // O dono do token é conferido no próprio Mercado Livre antes de qualquer escrita.
+  const contaConfere = async () => {
+    const dono = await ler("/users/me");
+    return dono.status === 200 && String(dono.corpo?.id) === CONTA_TESTE && Boolean(dono.corpo.tags?.includes("test_user"));
+  };
+  const escrever = (metodo, destino, corpo) => chamar(buscar, destino, {
+    method: metodo,
+    headers: { ...autorizacao, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(corpo)
+  }, TEMPO_ENVIO_MS);
+
+  // Uma escrita no anúncio. A situação vem da releitura, não da resposta do envio.
+  const alterar = async (corpo, conferiu, feito) => {
+    const envio = await escrever("PUT", caminho, corpo);
+    const relido = await ler(caminho);
+    const lido = relido.status === 200 && Boolean(relido.corpo);
+    item = lido ? relido : { status: relido.status, corpo: {} };
+    ok = lido && conferiu(relido.corpo);
+    mudou = mudou || ok;
+    if (ok) aviso = feito;
+    else if (lido && envio.status >= 400 && envio.status < 500 && envio.status !== 408 && envio.status !== 409) {
+      aviso = `O Mercado Livre recusou: ${motivo(envio.corpo)}`;
+    } else aviso = "A mudança não foi confirmada. Atualize a situação antes de tentar de novo.";
+    return ok;
+  };
+  const SEM_CONTA = "Não foi possível confirmar a conta de teste. Nada foi enviado.";
+  const lerSaldo = async () => (await banco.lerPecaParaAnuncio(pecaId))?.saldo ?? 0;
+  const mudarSituacao = para => alterar({ status: MUDANCAS[para].para }, corpo => corpo.status === MUDANCAS[para].para, MUDANCAS[para].feito);
+  const mudarQuantidade = quantidade => alterar({ available_quantity: quantidade }, corpo => corpo.available_quantity === quantidade,
+    `Quantidade do anúncio ajustada para ${quantidade}.`);
+
+  const mudanca = MUDANCAS[acao];
+  if (mudanca) {
+    const atual = texto(item.corpo.status);
+    if (atual === mudanca.para) {
+      aviso = mudanca.jaEsta;
+    } else if (atual !== mudanca.de) {
+      return falha(409, `${mudanca.outra} Nada foi enviado.`);
+    } else {
+      const saldo = acao === "reativar" ? await lerSaldo() : null;
+      if (acao === "reativar" && saldo < 1) return falha(409, "A peça está sem estoque. Nada foi enviado.");
+      if (!await contaConfere()) return falha(409, SEM_CONTA);
+      const anunciada = item.corpo.available_quantity;
+      // Reativar nunca anuncia mais do que há: ajusta a quantidade antes.
+      const ajustar = acao === "reativar" && !(Number.isInteger(anunciada) && anunciada >= 1 && anunciada <= saldo);
+      if (!ajustar || await mudarQuantidade(saldo)) {
+        // Repor a quantidade de um anúncio sem estoque pode reativá-lo sozinho.
+        if (texto(item.corpo.status) === mudanca.para) aviso = mudanca.feito;
+        else await mudarSituacao(acao);
+      }
+    }
+  }
+
+  if (acao === "sincronizar") {
+    const atual = texto(item.corpo.status);
+    const anunciada = item.corpo.available_quantity;
+    const saldo = await lerSaldo();
+    const conferirNoSite = motivoDaDuvida => { ok = false; aviso = `${motivoDaDuvida} Confira o anúncio no Mercado Livre.`; };
+
+    if (atual === "closed") {
+      // Encerrado não vende: nada a fazer.
+    } else if (saldo <= 0) {
+      if (atual === "active") {
+        if (!await contaConfere()) return falha(409, SEM_CONTA);
+        await mudarSituacao("pausar");
+      } else if (atual !== "paused") conferirNoSite("Estoque zerado e o anúncio não está ativo nem pausado.");
+    } else if (!Number.isInteger(anunciada)) {
+      conferirNoSite("Não foi possível ler a quantidade anunciada.");
+    } else if (anunciada > saldo) {
+      if (["active", "paused"].includes(atual)) {
+        if (!await contaConfere()) return falha(409, SEM_CONTA);
+        await mudarQuantidade(saldo);
+      } else conferirNoSite("O anúncio tem mais unidades que o estoque.");
+    }
+  }
 
   if (acao === "descricao") {
     const textoGravado = texto(registro.enviado?.descricao);
@@ -54,18 +144,11 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
     if (descricao === "sim") {
       aviso = "O anúncio já tem descrição. Nada foi enviado.";
     } else {
-      // O dono do token é conferido no próprio Mercado Livre antes de qualquer escrita.
-      const dono = await ler("/users/me");
-      if (dono.status !== 200 || String(dono.corpo?.id) !== CONTA_TESTE || !dono.corpo.tags?.includes("test_user")) {
-        return falha(409, "Não foi possível confirmar a conta de teste. Nada foi enviado.");
-      }
-      const envio = await chamar(buscar, `${caminho}/description`, {
-        method: "POST",
-        headers: { ...autorizacao, "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ plain_text: textoGravado })
-      }, TEMPO_ENVIO_MS);
+      if (!await contaConfere()) return falha(409, "Não foi possível confirmar a conta de teste. Nada foi enviado.");
+      const envio = await escrever("POST", `${caminho}/description`, { plain_text: textoGravado });
       const aceito = envio.status === 200 || envio.status === 201;
       descricao = aceito ? "sim" : "indefinida";
+      ok = aceito;
       aviso = aceito ? "Descrição enviada." : "A descrição não foi confirmada. Atualize a situação antes de tentar de novo.";
     }
   }
@@ -74,11 +157,12 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
     status: texto(item.corpo.status),
     detalhes: Array.isArray(item.corpo.sub_status) ? item.corpo.sub_status.map(texto).filter(Boolean) : [],
     fotos: Array.isArray(item.corpo.pictures) ? item.corpo.pictures.length : 0,
+    quantidade: Number.isInteger(item.corpo.available_quantity) ? item.corpo.available_quantity : null,
     descricao,
     lidaEm: new Date(agora).toISOString()
   };
 
   await banco.atualizarAnuncio(registro.id, { resposta: { ...registro.resposta, situacao }, atualizado_em: situacao.lidaEm });
 
-  return { status: 200, corpo: { situacao, aviso } };
+  return { status: 200, corpo: { situacao, aviso, ok, mudou } };
 }

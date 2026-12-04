@@ -153,18 +153,26 @@
     el("acompanhamento").hidden = !publicado;
     el("situacaoAnuncio").textContent = situacao ? regras.resumirSituacao(situacao) : "";
     el("botaoDescricao").hidden = !(publicado && situacao?.descricao === "nao");
+    // Sem leitura ainda, oferece pausar: o servidor confere a situação antes de escrever.
+    el("botaoPausar").hidden = !publicado || ["paused", "closed"].includes(situacao?.status);
+    el("botaoReativar").hidden = !(publicado && situacao?.status === "paused");
   }
 
   async function consultar(acao) {
-    if (acao === "descricao" && !window.confirm("Enviar a descrição deste anúncio ao Mercado Livre?")) return;
-    const botoes = [el("botaoSituacao"), el("botaoDescricao")];
+    const PERGUNTAS = {
+      descricao: "Enviar a descrição deste anúncio ao Mercado Livre?",
+      pausar: "Pausar este anúncio no Mercado Livre? Ele deixa de vender até ser reativado.",
+      reativar: "Reativar este anúncio no Mercado Livre? Ele volta a vender. Se anunciar mais que o estoque, a quantidade é reduzida."
+    };
+    if (PERGUNTAS[acao] && !window.confirm(PERGUNTAS[acao])) return;
+    const botoes = ["botaoSituacao", "botaoDescricao", "botaoPausar", "botaoReativar"].map(el);
     botoes.forEach(botao => { botao.disabled = true; });
     avisar("Consultando o Mercado Livre…");
     try {
       const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao });
       anuncio.situacao = resposta.situacao;
       mostrarSituacao();
-      avisar(resposta.aviso || "Situação atualizada.", "success");
+      avisar(resposta.aviso || "Situação atualizada.", resposta.ok === false ? "" : "success");
     } catch (erro) {
       console.error("Erro ao consultar o anúncio:", erro);
       // Depois de uma falha, o envio só volta a ser oferecido após uma nova leitura.
@@ -562,5 +570,7 @@
   botaoPublicar.addEventListener("click", publicar);
   el("botaoSituacao").addEventListener("click", () => consultar("situacao"));
   el("botaoDescricao").addEventListener("click", () => consultar("descricao"));
+  el("botaoPausar").addEventListener("click", () => consultar("pausar"));
+  el("botaoReativar").addEventListener("click", () => consultar("reativar"));
   document.addEventListener("auth:sessao-ok", carregar);
 })();

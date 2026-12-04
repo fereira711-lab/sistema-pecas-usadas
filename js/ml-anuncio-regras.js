@@ -52,12 +52,13 @@
   const DESCRICOES = { sim: "com descrição", nao: "sem descrição", indefinida: "descrição não conferida" };
 
   // Frase curta sobre a última leitura do anúncio. Código desconhecido aparece como o Mercado Livre mandou.
-  function resumirSituacao({ status, detalhes = [], fotos = 0, descricao, lidaEm }) {
+  function resumirSituacao({ status, detalhes = [], fotos = 0, quantidade, descricao, lidaEm }) {
     const motivos = detalhes.map(item => DETALHES[item] || item).join(", ");
     const quando = lidaEm ? ` · lido em ${new Date(lidaEm).toLocaleString("pt-BR")}` : "";
     return [
       `${SITUACOES[status] || status || "Situação desconhecida"}${motivos ? ` (${motivos})` : ""}`,
       `${fotos} ${fotos === 1 ? "foto" : "fotos"}`,
+      ...(Number.isInteger(quantidade) ? [`${quantidade} un. no anúncio`] : []),
       DESCRICOES[descricao] || DESCRICOES.indefinida
     ].join(" · ") + quando;
   }
