@@ -425,7 +425,8 @@
       campos: Object.fromEntries(camposDaFicha().map(campo => [chaveDoCampo(campo), campo.value])),
       naoSeAplica: naoSeAplica(),
       garantia: garantia(),
-      retirada: el("retiradaLocal").value
+      retirada: el("retiradaLocal").value,
+      ...window.mlVeiculos.ler()
     };
     try {
       await window.supabaseService.salvarFichaAnuncio(peca.id, ficha);
@@ -446,6 +447,7 @@
     titulo.value = ficha.titulo || titulo.value;
     descricao.value = ficha.descricao ?? descricao.value;
     el("retiradaLocal").value = ficha.retirada || "";
+    window.mlVeiculos.definir(ficha);
     if (!ficha.categoria) return;
 
     categoria.innerHTML = `<option value="${escaparHtml(ficha.categoria.id)}">${escaparHtml(ficha.categoria.nome)}</option>`;
@@ -532,6 +534,10 @@
   el("camposEmbalagem").addEventListener("input", conferir);
   el("camposEmbalagem").addEventListener("change", salvarEmbalagem);
   el("botaoSalvarFicha").addEventListener("click", clicarSalvarFicha);
+  window.mlVeiculos.aoMudar(async () => {
+    const salvou = await salvarFicha();
+    avisar(salvou ? "Veículos salvos na ficha." : "Não foi possível salvar os veículos. Use Salvar ficha.", salvou ? "success" : "");
+  });
   botaoSugerir.addEventListener("click", sugerir);
   categoria.addEventListener("change", carregarCategoria);
   condicao.addEventListener("change", salvarCondicao);

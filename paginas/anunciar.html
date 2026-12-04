@@ -90,6 +90,63 @@
         </details>
       </section>
 
+      <section class="card" aria-labelledby="tituloVeiculos">
+        <h2 class="card__title" id="tituloVeiculos">Veículos compatíveis</h2>
+        <p class="card__subtitle">Ficam salvos na ficha. Ainda não são enviados ao Mercado Livre.</p>
+        <p>
+          <button type="button" id="botaoVeiculos" class="btn btn--secondary">Escolher veículos</button>
+          <button type="button" id="botaoCopiarVeiculos" class="btn btn--secondary">Copiar de outra peça</button>
+        </p>
+        <div class="field" id="campoCopia" hidden>
+          <label class="field__label" for="pecaOrigemVeiculos">Peça com lista de veículos</label>
+          <select id="pecaOrigemVeiculos" class="select"></select>
+          <p><button type="button" id="botaoAplicarCopia" class="btn btn--secondary">Copiar lista</button></p>
+        </div>
+        <div id="escolhaVeiculo" hidden>
+          <div class="field-grid field-grid--3">
+            <div class="field">
+              <label class="field__label" for="veiculoMarca">Marca</label>
+              <select id="veiculoMarca" class="select"></select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="veiculoModelo">Modelo</label>
+              <select id="veiculoModelo" class="select" disabled></select>
+            </div>
+            <div class="field">
+              <label class="field__label" for="veiculoMotor">Motor (opcional)</label>
+              <select id="veiculoMotor" class="select" disabled></select>
+            </div>
+          </div>
+          <fieldset id="blocoAnos" hidden>
+            <legend class="field__label">Anos</legend>
+            <label><input type="checkbox" id="todosAnos"> Selecionar todos</label>
+            <div class="field-grid field-grid--3" id="listaAnos"></div>
+            <p>
+              <button type="button" id="botaoVersoes" class="btn btn--secondary">Ver versões</button>
+              <button type="button" id="botaoAdicionarAnos" class="btn btn--secondary">Adicionar anos com todas as versões</button>
+            </p>
+          </fieldset>
+          <fieldset id="blocoVersoes" hidden>
+            <legend class="field__label">Versões</legend>
+            <label><input type="checkbox" id="todasVersoes"> Selecionar todas</label>
+            <div class="field-grid field-grid--3" id="listaVersoes"></div>
+            <p><button type="button" id="botaoAdicionarVersoes" class="btn btn--secondary">Adicionar selecionados</button></p>
+          </fieldset>
+        </div>
+        <p id="avisoVeiculos" role="status"></p>
+        <p id="resumoVeiculos"></p>
+        <div class="table-wrap" id="tabelaVeiculos" hidden>
+          <table class="data-table data-table--responsive">
+            <thead><tr><th>Marca</th><th>Modelo</th><th>Ano</th><th>Versão</th><th>Motor</th><th></th></tr></thead>
+            <tbody id="listaVeiculos"></tbody>
+          </table>
+        </div>
+        <div class="field">
+          <label class="field__label" for="observacaoVeiculos">Observação sobre a compatibilidade (opcional)</label>
+          <textarea id="observacaoVeiculos" class="input" rows="2" maxlength="500"></textarea>
+        </div>
+      </section>
+
       <section class="card" aria-labelledby="tituloPublicacaoDados">
         <h2 class="card__title" id="tituloPublicacaoDados">Anúncio</h2>
         <div class="field">
@@ -149,7 +206,8 @@
   <script src="../js/moeda-utils.js?v=2"></script>
   <script src="../js/supabase-service.js?v=41"></script>
   <script src="../js/ml-anuncio-regras.js?v=5"></script>
-  <script src="../js/anunciar.js?v=7"></script>
+  <script src="../js/ml-veiculos.js?v=1"></script>
+  <script src="../js/anunciar.js?v=8"></script>
   <script src="../js/sidebar.js?v=16"></script>
 </body>
 </html>

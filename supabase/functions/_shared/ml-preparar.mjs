@@ -1,10 +1,15 @@
-// Preparação do anúncio: sugestão de categoria e campos exigidos por ela. Só leitura (GET) no Mercado Livre.
+// Preparação do anúncio: categoria, campos exigidos por ela e listas de veículos. Só leitura no Mercado Livre
+// (GET; a lista de veículos é um POST que também só lê).
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 
 const CATEGORIA_VALIDA = /^MLB\d+$/;
 // O painel do vendedor trava o título em 60 caracteres, mesmo quando a categoria informa mais (visto na Vitrine).
 const MAX_TITULO_PAINEL = 60;
 const TIPOS_ANUNCIO = { gold_pro: "Premium", gold_special: "Clássico", free: "Grátis" };
+const DOMINIO_VEICULOS = "MLB-CARS_AND_VANS";
+const ID_VEICULO = /^\d+$/;
+// Anos lidos de uma vez para montar a tabela de versões (uma leitura por ano).
+const MAX_ANOS = 15;
 
 function texto(valor) {
   return typeof valor === "string" ? valor.trim() : "";
@@ -116,12 +121,62 @@ export async function detalharCategoria(ler, categoriaId, contaId) {
   };
 }
 
+// Valores oficiais de uma característica do veículo, filtrados pelo que já foi escolhido. null = não foi lido.
+async function valoresDoVeiculo(enviar, atributo, escolhidos) {
+  const conhecidos = Object.entries(escolhidos).filter(([, valor]) => valor).map(([id, valor]) => ({ id, value_id: valor }));
+  const resposta = await enviar(`/catalog_domains/${DOMINIO_VEICULOS}/attributes/${atributo}/top_values`,
+    conhecidos.length ? { known_attributes: conhecidos } : null);
+  if (resposta.status !== 200 || !Array.isArray(resposta.corpo)) return { status: resposta.status, valores: null };
+  const valores = resposta.corpo
+    .map(item => ({ id: String(item?.id ?? "").trim(), nome: texto(item?.name) }))
+    .filter(item => ID_VEICULO.test(item.id) && item.nome);
+  return { status: 200, valores };
+}
+
+const porNome = (a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true });
+
+// Cascata como no painel do Mercado Livre: marcas, modelos, anos e motores, e a tabela de versões por ano.
+async function listarVeiculos(enviar, { marca, modelo, motor, anos }) {
+  if (!anos.length) {
+    const [atributo, escolhidos] = !marca ? ["BRAND", {}] : !modelo ? ["MODEL", { BRAND: marca }] : ["VEHICLE_YEAR", { BRAND: marca, MODEL: modelo }];
+    const lista = await valoresDoVeiculo(enviar, atributo, escolhidos);
+    if (!lista.valores) return falhaDoMercadoLivre(lista.status);
+    if (!marca) return { status: 200, corpo: { marcas: lista.valores.sort(porNome) } };
+    if (!modelo) return { status: 200, corpo: { modelos: lista.valores.sort(porNome) } };
+    const motores = await valoresDoVeiculo(enviar, "ENGINE", escolhidos);
+    return { status: 200, corpo: { anos: lista.valores.sort((a, b) => porNome(b, a)), motores: motores.valores?.sort(porNome) ?? null } };
+  }
+
+  const versoes = [];
+  // Uma leitura por vez, para não estourar o limite de chamadas do aplicativo.
+  for (const ano of anos) {
+    const lista = await valoresDoVeiculo(enviar, "SHORT_VERSION", { BRAND: marca, MODEL: modelo, VEHICLE_YEAR: ano, ENGINE: motor });
+    if (lista.status === 401) return falhaDoMercadoLivre(401);
+    versoes.push({ ano, versoes: lista.valores?.sort(porNome) ?? null });
+  }
+  return { status: 200, corpo: { porAno: versoes } };
+}
+
+// null = pedido inválido.
+function lerEscolhaDeVeiculo(pedido) {
+  const escolha = { marca: texto(pedido.marca), modelo: texto(pedido.modelo), motor: texto(pedido.motor), anos: pedido.anos ?? [] };
+  const ids = [escolha.marca, escolha.modelo, escolha.motor].filter(Boolean);
+  if (!Array.isArray(escolha.anos) || escolha.anos.length > MAX_ANOS) return null;
+  if (![...ids, ...escolha.anos].every(id => typeof id === "string" && ID_VEICULO.test(id))) return null;
+  if ((escolha.modelo && !escolha.marca) || (escolha.anos.length && !escolha.modelo)) return null;
+  return escolha;
+}
+
 export async function prepararAnuncio({ env, banco, buscar, pedido, agora = Date.now() }) {
   const titulo = texto(pedido?.titulo);
   const categoriaId = texto(pedido?.categoriaId);
 
+  const veiculo = pedido?.acao === "veiculos" ? lerEscolhaDeVeiculo(pedido) : null;
+
   if (pedido?.acao === "categorias") {
     if (titulo.length < 3 || titulo.length > 120) return falha(400, "Informe um título de 3 a 120 caracteres.");
+  } else if (pedido?.acao === "veiculos") {
+    if (!veiculo) return falha(400, "Pedido inválido.");
   } else if (pedido?.acao !== "categoria" || !CATEGORIA_VALIDA.test(categoriaId)) {
     return falha(400, "Pedido inválido.");
   }
@@ -131,6 +186,16 @@ export async function prepararAnuncio({ env, banco, buscar, pedido, agora = Date
     return falha(409, "Conecte a conta do Mercado Livre antes de preparar o anúncio.");
   }
 
-  const ler = caminho => chamar(buscar, caminho, { method: "GET", headers: { Authorization: `Bearer ${conexao.access_token}` } });
+  const autorizacao = { Authorization: `Bearer ${conexao.access_token}` };
+  const ler = caminho => chamar(buscar, caminho, { method: "GET", headers: autorizacao });
+  if (veiculo) {
+    // POST de leitura: o único caminho usado é o de valores das características de veículo.
+    const consultar = (caminho, corpo) => chamar(buscar, caminho, {
+      method: "POST",
+      headers: { ...autorizacao, "Content-Type": "application/json", Accept: "application/json" },
+      ...(corpo ? { body: JSON.stringify(corpo) } : {})
+    });
+    return listarVeiculos(consultar, veiculo);
+  }
   return pedido.acao === "categorias" ? sugerirCategorias(ler, titulo) : detalharCategoria(ler, categoriaId, CONTA_TESTE);
 }

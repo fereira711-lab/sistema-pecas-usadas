@@ -126,3 +126,52 @@ test("preparo: cada dado que falta vira uma pendência", () => {
     assert.ok(pendencias.some(item => esperado.test(item)), `${JSON.stringify(extra)} -> ${pendencias.join(" | ")}`);
   }
 });
+
+test("veiculos: cascata só usa a leitura de valores do catálogo, filtrada pelo que foi escolhido", async () => {
+  const { prepararAnuncio } = await carregar();
+  const chamadas = [];
+  const buscar = async (url, opcoes) => {
+    chamadas.push({ url, metodo: opcoes.method, corpo: opcoes.body ? JSON.parse(opcoes.body) : null });
+    const falhou = url.includes("SHORT_VERSION") && opcoes.body.includes('"102"');
+    return { status: falhou ? 500 : 200, json: async () => [{ id: "2", name: "Zeta" }, { id: "1", name: "Alfa" }, { id: "x", name: "Inválido" }] };
+  };
+  const pedir = pedido => prepararAnuncio({ env: ENV, banco: banco(), buscar, pedido: { acao: "veiculos", ...pedido } });
+
+  const marcas = await pedir({});
+  assert.deepEqual(marcas.corpo.marcas.map(item => item.nome), ["Alfa", "Zeta"]);
+  assert.equal(chamadas[0].corpo, null);
+
+  const versoes = await pedir({ marca: "10", modelo: "20", motor: "30", anos: ["101", "102"] });
+  assert.equal(versoes.status, 200);
+  assert.deepEqual(versoes.corpo.porAno.map(grupo => grupo.versoes?.length ?? null), [2, null]);
+  assert.deepEqual(chamadas[1].corpo.known_attributes, [
+    { id: "BRAND", value_id: "10" }, { id: "MODEL", value_id: "20" }, { id: "VEHICLE_YEAR", value_id: "101" }, { id: "ENGINE", value_id: "30" }
+  ]);
+  assert.ok(chamadas.every(chamada => chamada.metodo === "POST" && /\/catalog_domains\/MLB-CARS_AND_VANS\/attributes\/[A-Z_]+\/top_values$/.test(chamada.url)));
+});
+
+test("veiculos: pedido fora do formato não chega ao Mercado Livre", async () => {
+  const { prepararAnuncio } = await carregar();
+  const falsa = rede(() => [200, []]);
+  for (const pedido of [{ modelo: "1" }, { marca: "1/../x" }, { marca: "1", anos: ["2"] }, { marca: "1", modelo: "2", anos: Array(16).fill("3") }]) {
+    const { status } = await prepararAnuncio({ env: ENV, banco: banco(), buscar: falsa.buscar, pedido: { acao: "veiculos", ...pedido } });
+    assert.equal(status, 400);
+  }
+  assert.equal(falsa.chamadas.length, 0);
+});
+
+test("veiculos: cópia oferece só outras peças que têm lista", () => {
+  const { pecasComVeiculos } = carregarScript("js/ml-veiculos.js").mlVeiculos;
+  const pecas = [{ id: 1, mlFicha: { veiculos: [{}] } }, { id: 2, mlFicha: { veiculos: [{}] } }, { id: 3, mlFicha: { veiculos: [] } }, { id: 4, mlFicha: null }];
+  assert.equal(pecasComVeiculos(pecas, "1").map(peca => peca.id).join(), "2");
+});
+
+test("veiculos: lista não repete e ano com todas as versões substitui as soltas", () => {
+  const { juntar, MAXIMO } = carregarScript("js/ml-veiculos.js").mlVeiculos;
+  const item = (ano, versao) => ({ marca: { id: "1" }, modelo: { id: "2" }, ano: { id: ano }, versao: versao ? { id: versao } : null, motor: null });
+
+  assert.equal(juntar([item("2021", "a")], [item("2021", "a"), item("2021", "b")]).length, 2);
+  assert.equal(juntar([item("2021", "a"), item("2022", "a")], [item("2021")]).length, 2);
+  assert.equal(juntar([item("2021")], [item("2021", "b")]).map(v => v.versao.id).join(), "b");
+  assert.equal(juntar([], Array.from({ length: MAXIMO + 1 }, (_, n) => item(String(n)))), null);
+});
