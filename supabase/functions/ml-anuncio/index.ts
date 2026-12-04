@@ -1,4 +1,4 @@
-// Anúncio publicado: ler a situação ou enviar a descrição que faltou.
+// Anúncio publicado: situação, descrição, pausar, reativar, acompanhar o estoque e editar preço e descrição.
 import { consultarAnuncio } from "../_shared/ml-anuncio.mjs";
 import { banco, env, responderJson, servirUsuarioLogado } from "../_shared/servidor.ts";
 

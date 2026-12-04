@@ -1,11 +1,15 @@
-// Anúncio já publicado: ler a situação, enviar a descrição que faltou, pausar, reativar e acompanhar o estoque.
+// Anúncio já publicado: ler a situação, enviar a descrição que faltou, pausar, reativar, acompanhar o estoque
+// e editar preço e descrição.
 // Tudo parte de uma ação de uma pessoa: um clique ou o registro de uma venda ("sincronizar").
 // A leitura não altera nada; cada escrita é uma tentativa, sem repetir. A descrição só sai quando o
 // Mercado Livre confirma que o anúncio está sem ela. "sincronizar" só pausa (estoque zerado) ou reduz a
-// quantidade: nunca aumenta nem reativa. Nunca encerra nem apaga.
+// quantidade: nunca aumenta nem reativa. "editar" só muda o que a pessoa alterou, e recusa se o anúncio
+// mudou no Mercado Livre depois da leitura que ela viu. Nunca encerra nem apaga.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 
 const TEMPO_ENVIO_MS = 30 * 1000;
+const MAX_DESCRICAO = 5000;
+const ACOES = ["situacao", "descricao", "pausar", "reativar", "sincronizar", "editar"];
 // De qual situação cada ação parte e aonde chega.
 const MUDANCAS = {
   pausar: { de: "active", para: "paused", feito: "Anúncio pausado.", jaEsta: "O anúncio já está pausado.", outra: "Só um anúncio ativo pode ser pausado." },
@@ -25,17 +29,35 @@ function motivo(corpo) {
   return causa || texto(corpo?.message) || "motivo não informado";
 }
 
+function textoDaDescricao(resposta) {
+  return (texto(resposta.corpo?.plain_text) || texto(resposta.corpo?.text)).replaceAll("\r\n", "\n");
+}
+
+// O que a pessoa quer mudar, já conferido. "erro" explica por que nada pode ser enviado.
+function lerEdicao(pedido) {
+  const preco = pedido.preco === undefined || pedido.preco === null ? null : Math.round(Number(pedido.preco) * 100) / 100;
+  const novoTexto = typeof pedido.descricao === "string" ? texto(pedido.descricao).replaceAll("\r\n", "\n") : null;
+  if (preco !== null && !(Number.isFinite(preco) && preco > 0)) return { erro: "Informe um preço maior que zero." };
+  if (novoTexto === "") return { erro: "A descrição não pode ficar vazia." };
+  if (novoTexto && novoTexto.length > MAX_DESCRICAO) return { erro: `A descrição passa de ${MAX_DESCRICAO} caracteres.` };
+  if (novoTexto && /<\/?[a-z][^>]*>/i.test(novoTexto)) return { erro: "A descrição deve ser só texto, sem HTML." };
+  if (preco === null && novoTexto === null) return { erro: "Nada foi alterado." };
+  return { preco, descricao: novoTexto };
+}
+
 // "sim", "nao" ou "indefinida" (resposta que não permite afirmar nada).
 function temDescricao(resposta) {
   if (resposta.status === 404) return "nao";
   if (resposta.status !== 200 || !resposta.corpo) return "indefinida";
-  return texto(resposta.corpo.plain_text) || texto(resposta.corpo.text) ? "sim" : "nao";
+  return textoDaDescricao(resposta) ? "sim" : "nao";
 }
 
 export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Date.now() }) {
   const pecaId = Number(pedido?.pecaId);
   const acao = pedido?.acao;
-  if (!Number.isInteger(pecaId) || pecaId <= 0 || !["situacao", "descricao", "pausar", "reativar", "sincronizar"].includes(acao)) return falha(400, "Pedido inválido.");
+  if (!Number.isInteger(pecaId) || pecaId <= 0 || !ACOES.includes(acao)) return falha(400, "Pedido inválido.");
+  const edicao = acao === "editar" ? lerEdicao(pedido) : null;
+  if (edicao?.erro) return falha(400, edicao.erro);
 
   const registro = await banco.lerAnuncioAtivo(pecaId);
   if (!registro || registro.estado !== "publicado" || !/^MLB\d+$/.test(texto(registro.item_id))) {
@@ -55,7 +77,9 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
   if (item.status !== 200 || !item.corpo) return falha(502, "Não foi possível ler o anúncio no Mercado Livre.");
   if (String(item.corpo.seller_id) !== CONTA_TESTE) return falha(409, "O anúncio não é da conta de teste.");
 
-  let descricao = temDescricao(await ler(`${caminho}/description`));
+  const lida = await ler(`${caminho}/description`);
+  let descricao = temDescricao(lida);
+  let textoAtual = descricao === "sim" ? textoDaDescricao(lida) : "";
   let aviso = null;
   let ok = true;
   let mudou = false;
@@ -148,8 +172,51 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
       const envio = await escrever("POST", `${caminho}/description`, { plain_text: textoGravado });
       const aceito = envio.status === 200 || envio.status === 201;
       descricao = aceito ? "sim" : "indefinida";
+      if (aceito) textoAtual = textoGravado;
       ok = aceito;
       aviso = aceito ? "Descrição enviada." : "A descrição não foi confirmada. Atualize a situação antes de tentar de novo.";
+    }
+  }
+
+  // O que a edição confirmou, para gravar junto da leitura.
+  const confirmado = {};
+  if (edicao) {
+    const mudaPreco = edicao.preco !== null && edicao.preco !== item.corpo.price;
+    const mudaTexto = edicao.descricao !== null && edicao.descricao !== textoAtual;
+    if (!["active", "paused"].includes(texto(item.corpo.status))) return falha(409, "Só anúncio ativo ou pausado pode ser editado. Nada foi enviado.");
+    if (mudaPreco && Number(pedido.conferido?.preco) !== item.corpo.price) {
+      return falha(409, "O preço no Mercado Livre mudou. Atualize antes de salvar. Nada foi enviado.");
+    }
+    if (mudaTexto && descricao === "indefinida") return falha(502, "Não foi possível conferir a descrição atual. Nada foi enviado.");
+    if (mudaTexto && texto(pedido.conferido?.descricao).replaceAll("\r\n", "\n") !== textoAtual) {
+      return falha(409, "A descrição no Mercado Livre mudou. Atualize antes de salvar. Nada foi enviado.");
+    }
+    if (!mudaPreco && !mudaTexto) {
+      aviso = "O anúncio já está assim. Nada foi enviado.";
+    } else {
+      if (!await contaConfere()) return falha(409, SEM_CONTA);
+      const feitos = [];
+      if (mudaPreco && await alterar({ price: edicao.preco }, corpo => corpo.price === edicao.preco, "Preço alterado.")) {
+        confirmado.preco = edicao.preco;
+        feitos.push(aviso);
+      }
+      // A descrição só sai se o preço não falhou: um problema de cada vez.
+      if (mudaTexto && ok) {
+        const existe = descricao === "sim";
+        const envio = await escrever(existe ? "PUT" : "POST", `${caminho}/description${existe ? "?api_version=2" : ""}`, { plain_text: edicao.descricao });
+        const relida = await ler(`${caminho}/description`);
+        ok = temDescricao(relida) === "sim" && textoDaDescricao(relida) === edicao.descricao;
+        descricao = temDescricao(relida);
+        textoAtual = descricao === "sim" ? textoDaDescricao(relida) : "";
+        if (ok) {
+          mudou = true;
+          confirmado.descricao = edicao.descricao;
+          feitos.push("Descrição alterada.");
+        } else if (envio.status >= 400 && envio.status < 500 && envio.status !== 408 && envio.status !== 409) {
+          feitos.push(`O Mercado Livre recusou a descrição: ${motivo(envio.corpo)}`);
+        } else feitos.push("A descrição não foi confirmada. Atualize antes de tentar de novo.");
+        aviso = feitos.join(" ");
+      } else if (mudaTexto) aviso = `${aviso} A descrição não foi enviada.`;
     }
   }
 
@@ -158,11 +225,21 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
     detalhes: Array.isArray(item.corpo.sub_status) ? item.corpo.sub_status.map(texto).filter(Boolean) : [],
     fotos: Array.isArray(item.corpo.pictures) ? item.corpo.pictures.length : 0,
     quantidade: Number.isInteger(item.corpo.available_quantity) ? item.corpo.available_quantity : null,
+    preco: typeof item.corpo.price === "number" ? item.corpo.price : null,
     descricao,
     lidaEm: new Date(agora).toISOString()
   };
 
-  await banco.atualizarAnuncio(registro.id, { resposta: { ...registro.resposta, situacao }, atualizado_em: situacao.lidaEm });
+  const gravar = { resposta: { ...registro.resposta, situacao }, atualizado_em: situacao.lidaEm };
+  if (confirmado.preco !== undefined) gravar.preco = confirmado.preco;
+  if (confirmado.preco !== undefined || confirmado.descricao !== undefined) {
+    gravar.enviado = {
+      ...registro.enviado,
+      ...(confirmado.descricao !== undefined ? { descricao: confirmado.descricao } : {}),
+      ...(confirmado.preco !== undefined ? { anuncio: { ...registro.enviado?.anuncio, price: confirmado.preco } } : {})
+    };
+  }
+  await banco.atualizarAnuncio(registro.id, gravar);
 
-  return { status: 200, corpo: { situacao, aviso, ok, mudou } };
+  return { status: 200, corpo: { situacao, aviso, ok, mudou, textoDescricao: textoAtual, precoAlterado: confirmado.preco ?? null } };
 }

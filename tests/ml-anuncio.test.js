@@ -15,6 +15,7 @@ const ITEM = { seller_id: 3683311088, status: "paused", sub_status: ["picture_do
 
 function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}], envio = [201, {}], dono = { id: 3683311088, tags: ["test_user"] }, saldo = 1, depois = null, mudanca = [200, {}] } = {}) {
   let atual = item[1];
+  let descricaoAtual = descricao;
   const chamadas = [];
   const gravados = [];
   const banco = {
@@ -28,7 +29,11 @@ function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}
     chamadas.push({ caminho, metodo: opcoes.method, corpo: opcoes.body && JSON.parse(opcoes.body) });
     let resposta;
     if (caminho === "/users/me") resposta = [200, dono];
-    else if (caminho.endsWith("/description")) resposta = opcoes.method === "GET" ? descricao : envio;
+    else if (caminho.endsWith("/description")) {
+      resposta = opcoes.method === "GET" ? descricaoAtual : envio;
+      // Descrição aceita passa a ser a lida em seguida.
+      if (opcoes.method !== "GET" && [200, 201].includes(envio[0])) descricaoAtual = [200, JSON.parse(opcoes.body)];
+    }
     else if (opcoes.method === "PUT") {
       resposta = mudanca;
       // O anúncio falso aplica o que foi aceito, para a releitura refletir a escrita.
@@ -37,7 +42,7 @@ function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}
     if (resposta[0] === null) throw new Error("sem resposta");
     return { status: resposta[0], json: async () => resposta[1] };
   };
-  const consultar = async acao => (await carregar()).consultarAnuncio({ env: ENV, banco, buscar, pedido: { pecaId: 7, acao } });
+  const consultar = async (acao, extra = {}) => (await carregar()).consultarAnuncio({ env: ENV, banco, buscar, pedido: { pecaId: 7, acao, ...extra } });
   const escritas = () => chamadas.filter(chamada => chamada.metodo !== "GET");
   return { chamadas, gravados, escritas, consultar };
 }
@@ -282,4 +287,57 @@ test("tela: depois de uma entrada nova, mostra o anúncio com os botões, sem al
   assert.match(caixa.innerHTML, /data-acao="reativar" data-peca="7">/);
   assert.match(caixa.innerHTML, /anuncio\.html\?pecaId=7/);
   assert.equal(chamadas, 0);
+});
+
+const EDITAVEL = { ...ATIVO, price: 500 };
+const COM_TEXTO = [200, { plain_text: "Texto antigo" }];
+const VISTO = { preco: 500, descricao: "Texto antigo" };
+
+test("editar: envia só o que mudou, confere na releitura e grava o confirmado", async () => {
+  const falso = cenario({ item: [200, EDITAVEL], descricao: COM_TEXTO, envio: [200, {}] });
+  const { corpo } = await falso.consultar("editar", { preco: 450, descricao: "Texto novo", conferido: VISTO });
+
+  assert.deepEqual(corpos(falso), [{ price: 450 }, { plain_text: "Texto novo" }]);
+  assert.deepEqual(falso.escritas().map(chamada => chamada.metodo), ["PUT", "PUT"]);
+  assert.equal(corpo.ok, true);
+  assert.equal(corpo.precoAlterado, 450);
+  assert.equal(corpo.textoDescricao, "Texto novo");
+  assert.equal(corpo.situacao.preco, 450);
+  assert.equal(falso.gravados[0].preco, 450);
+  assert.equal(falso.gravados[0].enviado.descricao, "Texto novo");
+
+  const soPreco = cenario({ item: [200, EDITAVEL], descricao: COM_TEXTO });
+  await soPreco.consultar("editar", { preco: 450, descricao: "Texto antigo", conferido: VISTO });
+  assert.deepEqual(corpos(soPreco), [{ price: 450 }]);
+});
+
+test("editar: nada sai se o pedido é inválido, o anúncio mudou, está encerrado ou a conta não confere", async () => {
+  const casos = [
+    [{ preco: 0 }, {}],
+    [{ descricao: "  " }, {}],
+    [{ descricao: "<b>negrito</b>" }, {}],
+    [{}, {}],
+    [{ preco: 450, conferido: { preco: 999 } }, {}],
+    [{ descricao: "Texto novo", conferido: { descricao: "outra" } }, {}],
+    [{ preco: 450, conferido: VISTO }, { item: [200, { ...EDITAVEL, status: "closed" }] }],
+    [{ preco: 450, conferido: VISTO }, { dono: { id: 2645916034, tags: [] } }],
+    [{ preco: 500, descricao: "Texto antigo", conferido: VISTO }, {}]
+  ];
+
+  for (const [pedido, caso] of casos) {
+    const falso = cenario({ item: [200, EDITAVEL], descricao: COM_TEXTO, ...caso });
+    await falso.consultar("editar", pedido);
+    assert.equal(falso.escritas().length, 0, JSON.stringify(pedido));
+  }
+});
+
+test("editar: preço recusado não grava e segura a descrição", async () => {
+  const falso = cenario({ item: [200, EDITAVEL], descricao: COM_TEXTO, mudanca: [400, { message: "price not allowed" }] });
+  const { corpo } = await falso.consultar("editar", { preco: 450, descricao: "Texto novo", conferido: VISTO });
+
+  assert.equal(falso.escritas().length, 1);
+  assert.equal(corpo.ok, false);
+  assert.match(corpo.aviso, /price not allowed.*descrição não foi enviada/);
+  assert.equal(falso.gravados[0].preco, undefined);
+  assert.equal(falso.gravados[0].enviado, undefined);
 });

@@ -37,6 +37,7 @@
       <p class="abas-anuncio">
         <span class="segmented" role="group" aria-label="Partes do anúncio" id="abasAnuncio">
           <button type="button" class="segmented__item" data-aba="resumo" aria-pressed="true">Resumo</button>
+          <button type="button" class="segmented__item" data-aba="editar" aria-pressed="false">Editar</button>
           <button type="button" class="segmented__item" data-aba="veiculos" aria-pressed="false">Veículos compatíveis <span class="segmented__count" id="contagemVeiculos">0</span></button>
         </span>
       </p>
@@ -49,6 +50,23 @@
           <a class="btn btn--secondary" id="linkMercadoLivre" target="_blank" rel="noopener" hidden>Ver no Mercado Livre</a>
           <a class="btn btn--secondary" id="linkPeca" href="produtos.html">Ver peça</a>
           <a class="btn btn--secondary" id="linkEntrada" href="produtos.html">Nova entrada de estoque</a>
+        </p>
+      </section>
+
+      <section class="card" id="abaEditar" aria-labelledby="tituloEditar" hidden>
+        <h2 class="card__title" id="tituloEditar">Preço e descrição</h2>
+        <div class="field">
+          <label class="field__label" for="precoAnuncio">Preço no Mercado Livre (R$)</label>
+          <input id="precoAnuncio" class="input" type="number" min="0.01" step="0.01">
+          <label class="field__hint"><input type="checkbox" id="precoNaPeca" checked> Gravar também como preço da peça</label>
+        </div>
+        <div class="field">
+          <label class="field__label" for="textoDescricao">Descrição</label>
+          <textarea id="textoDescricao" class="input" rows="10" maxlength="5000"></textarea>
+        </div>
+        <p class="acoes-anuncio">
+          <button type="button" id="botaoSalvarEdicao" class="btn btn--primary" disabled>Salvar no Mercado Livre</button>
+          <button type="button" id="botaoLerEdicao" class="btn btn--secondary">Ler de novo</button>
         </p>
       </section>
 
@@ -160,11 +178,12 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js?v=6"></script>
   <script src="../js/auth.js?v=6"></script>
-  <script src="../js/supabase-service.js?v=42"></script>
+  <script src="../js/moeda-utils.js?v=2"></script>
+  <script src="../js/supabase-service.js?v=43"></script>
   <script src="../js/ml-anuncio-regras.js?v=7"></script>
   <script src="../js/ml-anuncios-comum.js?v=1"></script>
   <script src="../js/ml-veiculos.js?v=2"></script>
-  <script src="../js/ml-no-anuncio.js?v=2"></script>
+  <script src="../js/ml-no-anuncio.js?v=3"></script>
   <script src="../js/ml-envio-veiculos.js?v=4"></script>
   <script src="../js/anuncio.js?v=2"></script>
   <script src="../js/sidebar.js?v=17"></script>

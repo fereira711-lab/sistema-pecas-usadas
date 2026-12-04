@@ -1517,6 +1517,10 @@
     });
   }
 
+  function definirPrecoPeca(pecaId, preco) {
+    return gravarNaPeca(pecaId, { preco_sugerido: preco });
+  }
+
   function salvarFichaAnuncio(pecaId, ficha) {
     return gravarNaPeca(pecaId, { ml_ficha: ficha });
   }
@@ -1536,6 +1540,7 @@
     chamarFuncao,
     definirCondicaoPeca,
     definirFotosPeca,
+    definirPrecoPeca,
     definirEmbalagemPeca,
     salvarFichaAnuncio,
     buscarAnuncioDaPeca,

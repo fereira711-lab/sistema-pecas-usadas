@@ -1,4 +1,4 @@
-// Um anúncio publicado: situação, descrição, pausar, reativar e os veículos compatíveis.
+// Um anúncio publicado: situação, descrição, pausar, reativar, editar preço e descrição e os veículos compatíveis.
 // A criação do anúncio fica na tela de postagem (anunciar.js).
 (function () {
   const el = id => document.getElementById(id);
@@ -7,6 +7,8 @@
   let peca = null;
   let saldo = 0;
   let anuncio = null;
+  // Preço e descrição como o Mercado Livre devolveu na última leitura da aba Editar.
+  let lido = null;
 
   function avisar(texto, tipo = "") {
     el("mensagemAnuncio").textContent = texto;
@@ -34,6 +36,7 @@
     if (comLink) el("linkMercadoLivre").href = anuncio.link;
     // Veículos só vão para anúncio confirmado.
     el("envioVeiculos").hidden = !publicado;
+    el("abasAnuncio").querySelector('[data-aba="editar"]').hidden = !publicado;
   }
 
   async function agir(acao) {
@@ -77,7 +80,91 @@
     if (!botao) return;
     el("abasAnuncio").querySelectorAll("[data-aba]").forEach(item => item.setAttribute("aria-pressed", String(item === botao)));
     el("abaResumo").hidden = botao.dataset.aba !== "resumo";
+    el("abaEditar").hidden = botao.dataset.aba !== "editar";
     el("abaVeiculos").hidden = botao.dataset.aba !== "veiculos";
+    if (botao.dataset.aba === "editar" && !lido) lerParaEditar();
+  }
+
+  function preencherEdicao(resposta) {
+    lido = { preco: resposta.situacao.preco, descricao: resposta.textoDescricao || "" };
+    el("precoAnuncio").value = lido.preco ?? "";
+    el("textoDescricao").value = lido.descricao;
+    conferirEdicao();
+  }
+
+  // O que a pessoa mudou em relação à leitura; null se não há o que enviar.
+  function alteracoes() {
+    if (!lido) return null;
+    const preco = Number(el("precoAnuncio").value);
+    const descricao = el("textoDescricao").value.trim();
+    const mudancas = {
+      ...(preco > 0 && preco !== lido.preco ? { preco } : {}),
+      ...(descricao && descricao !== lido.descricao.trim() ? { descricao } : {})
+    };
+    return Object.keys(mudancas).length ? mudancas : null;
+  }
+
+  const conferirEdicao = () => { el("botaoSalvarEdicao").disabled = !alteracoes(); };
+
+  // Os campos só são preenchidos com o que está no Mercado Livre agora.
+  async function lerParaEditar() {
+    if (anuncio.estado !== "publicado") return;
+    lido = null;
+    conferirEdicao();
+    el("botaoLerEdicao").disabled = true;
+    avisar("Lendo o anúncio no Mercado Livre…");
+    try {
+      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "situacao" });
+      anuncio.situacao = resposta.situacao;
+      preencherEdicao(resposta);
+      mostrar();
+      avisar("");
+    } catch (erro) {
+      console.error("Erro ao ler o anúncio para editar:", erro);
+      avisar(erro.message || "Não foi possível ler o anúncio.");
+    } finally {
+      el("botaoLerEdicao").disabled = false;
+    }
+  }
+
+  async function salvarEdicao() {
+    const mudancas = alteracoes();
+    if (!mudancas) return;
+    const resumo = [
+      "Salvar no Mercado Livre?",
+      mudancas.preco ? `Preço: ${window.moedaUtils.formatarMoedaBR(lido.preco)} → ${window.moedaUtils.formatarMoedaBR(mudancas.preco)}` : "",
+      mudancas.descricao ? "Descrição: o texto atual será substituído." : ""
+    ].filter(Boolean).join("\n");
+    if (!window.confirm(resumo)) return;
+
+    const guardarNaPeca = el("precoNaPeca").checked;
+    el("botaoSalvarEdicao").disabled = true;
+    avisar("Enviando ao Mercado Livre…");
+    try {
+      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "editar", ...mudancas, conferido: lido });
+      anuncio.situacao = resposta.situacao;
+      let aviso = resposta.aviso || "Anúncio atualizado.";
+      let deuCerto = resposta.ok !== false;
+      if (resposta.precoAlterado && guardarNaPeca) {
+        try {
+          await window.supabaseService.definirPrecoPeca(peca.id, resposta.precoAlterado);
+          peca.precoVenda = resposta.precoAlterado;
+        } catch (erro) {
+          console.error("Erro ao gravar o preço na peça:", erro);
+          aviso += " O preço da peça no Pátio não foi gravado.";
+          deuCerto = false;
+        }
+      }
+      // Se algo falhou, o que a pessoa digitou continua na tela; "Ler de novo" traz o atual.
+      if (resposta.ok !== false) preencherEdicao(resposta);
+      else lido = null;
+      mostrar();
+      avisar(aviso, deuCerto ? "success" : "");
+    } catch (erro) {
+      console.error("Erro ao editar o anúncio:", erro);
+      lido = null;
+      avisar(`${erro.message || "Não foi possível salvar."} Clique em Ler de novo antes de tentar outra vez.`);
+    }
   }
 
   // Recado deixado pela postagem logo depois de publicar.
@@ -134,6 +221,10 @@
     avisar(salvou ? "Lista salva." : "Não foi possível salvar a lista.", salvou ? "success" : "");
   });
   el("abasAnuncio").addEventListener("click", trocarAba);
+  el("precoAnuncio").addEventListener("input", conferirEdicao);
+  el("textoDescricao").addEventListener("input", conferirEdicao);
+  el("botaoLerEdicao").addEventListener("click", lerParaEditar);
+  el("botaoSalvarEdicao").addEventListener("click", salvarEdicao);
   Object.entries(BOTOES).forEach(([id, acao]) => el(id).addEventListener("click", () => agir(acao)));
   document.addEventListener("auth:sessao-ok", carregar);
 })();
