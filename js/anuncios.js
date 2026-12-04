@@ -18,6 +18,7 @@
       const peca = pecas.find(item => Number(item.id) === Number(anuncio.peca_id)) || { id: anuncio.peca_id };
       return {
         anuncio,
+        peca,
         nome: peca.nome || `Peça ${anuncio.peca_id}`,
         sku: peca.sku || "",
         saldo: window.supabaseService.calcularSaldoPeca(peca, entradas).quantidadeDisponivel
@@ -25,18 +26,32 @@
     });
   }
 
-  function desenharLinha({ anuncio, nome, sku, saldo }) {
-    const { escapar, classificar, nomeDoTipo, botoes, marcas } = window.mlAnuncios;
+  const colunas = escolha => window.mlCamposAnuncio.CAMPOS.filter(campo => campo.id !== "foto" && escolha.includes(campo.id));
+
+  function desenharCabecalho(escolha) {
+    const coluna = (nome, numero) => `<th scope="col"${numero ? ' class="num"' : ""}>${nome}</th>`;
+    el("cabecalhoAnuncios").innerHTML = `<tr>${coluna("Peça")}${coluna("Estoque", true)}${colunas(escolha)
+      .map(campo => coluna(campo.coluna || campo.nome, campo.numero)).join("")}<th scope="col"><span class="sr-only">Ações</span></th></tr>`;
+  }
+
+  function desenharLinha({ anuncio, peca, nome, sku, saldo }, escolha) {
+    const campos = window.mlCamposAnuncio;
+    const { escapar, classificar, botoes, marcas } = window.mlAnuncios;
     const situacao = classificar(anuncio, saldo);
     const id = Number(anuncio.peca_id);
-    const quantidade = anuncio.situacao?.quantidade;
+    const marcado = marcas(anuncio);
+    const celulas = colunas(escolha).map(campo => {
+      const rotulo = campo.coluna || campo.nome;
+      const conteudo = campo.id === "situacao"
+        ? `<span class="pill pill--${situacao.pilula}">${escapar(situacao.texto)}</span> ${marcado}`
+        : escapar(campos.texto(campo.id, anuncio, peca));
+      return `<td data-label="${rotulo}"${campo.numero ? ' class="num"' : ""}>${conteudo}</td>`;
+    }).join("");
+    const miniatura = escolha.includes("foto") ? `<span class="thumb">${campos.foto(peca)}</span>` : "";
     return `<tr>
-      <td data-label="Peça"><div class="item-cell__text"><a class="item-cell__name" href="detalhes-produto.html?pecaId=${id}">${escapar(nome)}</a><span class="item-cell__meta mono">${escapar(sku)}</span></div></td>
-      <td data-label="Anúncio" class="mono">${escapar(anuncio.item_id || "—")}</td>
-      <td data-label="Tipo">${escapar(nomeDoTipo(anuncio.tipo))}</td>
-      <td class="num" data-label="No anúncio">${Number.isInteger(quantidade) ? quantidade : "—"}</td>
+      <td data-label="Peça"><div class="item-cell">${miniatura}<div class="item-cell__text"><a class="item-cell__name" href="detalhes-produto.html?pecaId=${id}">${escapar(campos.titulo(anuncio, { ...peca, nome }))}</a><span class="item-cell__meta mono">${escapar([sku || "Sem SKU", anuncio.item_id].filter(Boolean).join(" · "))}</span>${escolha.includes("situacao") || !marcado ? "" : `<span>${marcado}</span>`}</div></div></td>
       <td class="num" data-label="Estoque">${saldo}</td>
-      <td data-label="Situação"><span class="pill pill--${situacao.pilula}">${escapar(situacao.texto)}</span> ${marcas(anuncio)}</td>
+      ${celulas}
       <td class="cell-acoes"><span class="row-actions">${botoes(anuncio, id, saldo)}</span></td>
     </tr>`;
   }
@@ -44,7 +59,7 @@
   function desenhar() {
     const palavras = semAcento(el("buscaAnuncios").value).split(/\s+/).filter(Boolean);
     const achadas = linhas.filter(linha => {
-      const texto = semAcento(`${linha.nome} ${linha.sku} ${linha.anuncio.item_id || ""}`);
+      const texto = semAcento(`${linha.nome} ${window.mlCamposAnuncio.titulo(linha.anuncio, linha.peca)} ${linha.sku} ${linha.anuncio.item_id || ""}`);
       return palavras.every(palavra => texto.includes(palavra));
     });
     const grupoDe = linha => window.mlAnuncios.classificar(linha.anuncio, linha.saldo).grupo;
@@ -65,9 +80,11 @@
 
     const mostradas = achadas.filter(linha => !grupo || grupoDe(linha) === grupo);
     const vazio = linhas.length ? "Nenhum anúncio encontrado para esta busca ou filtro." : "Nenhum anúncio publicado ainda.";
+    const escolha = window.mlCamposAnuncio.ler();
+    desenharCabecalho(escolha);
     el("tabelaAnuncios").innerHTML = mostradas.length
-      ? mostradas.map(desenharLinha).join("")
-      : `<tr class="data-table__empty"><td colspan="7">${vazio}</td></tr>`;
+      ? mostradas.map(linha => desenharLinha(linha, escolha)).join("")
+      : `<tr class="data-table__empty"><td colspan="${colunas(escolha).length + 3}">${vazio}</td></tr>`;
   }
 
   // Uma leitura por vez, para respeitar o limite de chamadas do Mercado Livre. Só lê.
@@ -123,6 +140,7 @@
     }
   }
 
+  window.mlCamposAnuncio.ligarEscolha(el("botaoCampos"), el("escolhaCampos"), desenhar);
   el("botaoAtualizarTodos").addEventListener("click", atualizarTodos);
   el("buscaAnuncios").addEventListener("input", desenhar);
   el("filtroAnuncios").addEventListener("click", evento => {

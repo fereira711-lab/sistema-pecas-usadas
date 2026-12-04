@@ -23,9 +23,7 @@
     const publicado = anuncio.estado === "publicado";
     const situacao = window.mlAnuncios.classificar(anuncio, saldo);
     const pode = window.mlAnuncios.acoesPossiveis(anuncio);
-    el("pilulaAnuncio").textContent = situacao.texto;
-    el("pilulaAnuncio").className = `pill pill--${situacao.pilula}`;
-    el("marcasAnuncio").innerHTML = window.mlAnuncios.marcas(anuncio);
+    desenharResumo(situacao);
     const sobreAutomacao = publicado && anuncio.situacao ? window.mlAnuncios.avisoDeAutomacao(anuncio) : "";
     el("avisoAutomacao").textContent = sobreAutomacao;
     el("avisoAutomacao").hidden = !sobreAutomacao;
@@ -35,10 +33,9 @@
     el("precoNaPeca").disabled = automatico;
     el("avisoPrecoAutomatico").textContent = sobreAutomacao;
     el("avisoPrecoAutomatico").hidden = !sobreAutomacao;
-    el("tipoDoAnuncio").textContent = anuncio.tipo ? window.mlAnuncios.nomeDoTipo(anuncio.tipo) : "";
     el("situacaoAnuncio").textContent = !publicado
       ? "O envio ficou sem confirmação. Não publique de novo: confira antes no Mercado Livre."
-      : [anuncio.situacao ? window.mlAnuncioRegras.resumirSituacao(anuncio.situacao) : "Situação ainda não lida.", `${saldo} em estoque`].join(" · ");
+      : anuncio.situacao ? window.mlAnuncioRegras.complementarSituacao(anuncio.situacao) : "Situação ainda não lida.";
     el("botaoSituacao").hidden = !pode.atualizar;
     el("botaoDescricao").hidden = !pode.descricao;
     el("botaoPausar").hidden = !pode.pausar;
@@ -53,6 +50,27 @@
     // Veículos só vão para anúncio confirmado.
     el("envioVeiculos").hidden = !publicado;
     el("abasAnuncio").querySelector('[data-aba="editar"]').hidden = !publicado;
+  }
+
+  // SKU, título e estoque sempre; o resto conforme a escolha guardada neste computador.
+  function desenharResumo(situacao) {
+    const campos = window.mlCamposAnuncio;
+    const { escapar, marcas } = window.mlAnuncios;
+    const escolha = campos.ler();
+    el("skuAnuncio").textContent = peca.sku || "Sem SKU";
+    el("tituloAnuncio").textContent = campos.titulo(anuncio, peca);
+    el("fotoAnuncio").hidden = !escolha.includes("foto");
+    el("fotoAnuncio").innerHTML = campos.foto(peca);
+    const item = (nome, valor) => `<div><dt>${nome}</dt><dd>${valor}</dd></div>`;
+    const marcado = marcas(anuncio);
+    el("dadosAnuncio").innerHTML = [
+      item("Estoque", `${saldo} un.`),
+      ...campos.CAMPOS.filter(campo => campo.id !== "foto" && escolha.includes(campo.id)).map(campo => item(campo.coluna || campo.nome,
+        campo.id === "situacao"
+          ? `<span class="pill pill--${situacao.pilula}">${escapar(situacao.texto)}</span> ${marcado}`
+          : escapar(campos.texto(campo.id, anuncio, peca)))),
+      !escolha.includes("situacao") && marcado ? item("Avisos", marcado) : ""
+    ].join("");
   }
 
   async function agir(acao) {
@@ -159,6 +177,7 @@
     el("abaEditar").hidden = botao.dataset.aba !== "editar";
     el("abaHistorico").hidden = botao.dataset.aba !== "historico";
     el("abaVeiculos").hidden = botao.dataset.aba !== "veiculos";
+    el("botaoCampos").hidden = botao.dataset.aba !== "resumo";
     if (botao.dataset.aba === "editar" && !lido) atualizar();
     if (botao.dataset.aba === "historico") carregarHistorico();
   }
@@ -313,6 +332,7 @@
     const salvou = await salvarFicha();
     avisar(salvou ? "Lista salva." : "Não foi possível salvar a lista.", salvou ? "success" : "");
   });
+  window.mlCamposAnuncio.ligarEscolha(el("botaoCampos"), el("escolhaCampos"), () => { if (anuncio) mostrar(); });
   el("abasAnuncio").addEventListener("click", trocarAba);
   el("botaoMarcarVisto").addEventListener("click", marcarVisto);
   el("precoAnuncio").addEventListener("input", conferirEdicao);

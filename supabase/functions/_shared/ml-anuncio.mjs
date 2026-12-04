@@ -106,6 +106,7 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
     titulo: texto(item.corpo.title),
     quantidade: Number.isInteger(item.corpo.available_quantity) ? item.corpo.available_quantity : null,
     preco: typeof item.corpo.price === "number" ? item.corpo.price : null,
+    vendidos: Number.isInteger(item.corpo.sold_quantity) ? item.corpo.sold_quantity : null,
     descricao,
     ...(descricao === "indefinida" ? {} : { textoDescricao: textoAtual }),
     automacao,

@@ -63,5 +63,14 @@
     ].join(" · ") + quando;
   }
 
-  window.mlAnuncioRegras = { CONDICOES, calcularPendencias, resumirSituacao, semGarantia };
+  // O que acompanha a situação no resumo do anúncio: motivos, fotos e descrição.
+  function complementarSituacao({ detalhes = [], fotos = 0, descricao }) {
+    return [
+      detalhes.map(item => DETALHES[item] || item).join(", "),
+      `${fotos} ${fotos === 1 ? "foto" : "fotos"}`,
+      DESCRICOES[descricao] || DESCRICOES.indefinida
+    ].filter(Boolean).join(" · ");
+  }
+
+  window.mlAnuncioRegras = { CONDICOES, calcularPendencias, resumirSituacao, complementarSituacao, semGarantia };
 })();

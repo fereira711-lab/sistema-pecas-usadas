@@ -28,6 +28,22 @@
     min-width: 160px;
   }
 
+  /* Na lista de anúncios a peça leva foto, título, SKU e código; as ações ficam empilhadas. */
+  .data-table.tabela-anuncios td[data-label="Peça"] {
+    min-width: 260px;
+  }
+
+  .tabela-anuncios th,
+  .tabela-anuncios td {
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+  }
+
+  .tabela-anuncios .cell-acoes .row-actions {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
   /* Entradas de estoque tem muitas colunas: células mais juntas e os atalhos empilhados. */
   .tabela-entradas th,
   .tabela-entradas td {
@@ -41,8 +57,58 @@
   }
 }
 
+.abas-anuncio,
+.escolha-campos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .abas-anuncio {
   margin-bottom: var(--space-4);
+}
+
+.page .escolha-cartao {
+  margin-bottom: var(--space-4);
+}
+
+.page .escolha-cartao[hidden],
+.page .foto-anuncio[hidden] {
+  display: none;
+}
+
+.page .resumo-anuncio {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.page .foto-anuncio {
+  width: 160px;
+  height: 160px;
+}
+
+.resumo-anuncio__corpo {
+  flex: 1;
+  min-width: 240px;
+}
+
+.dados-anuncio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+}
+
+.dados-anuncio dt {
+  color: var(--text-muted);
+}
+
+.dados-anuncio dd {
+  margin: 0;
+  font-weight: 600;
 }
 
 .historico-oque {
@@ -61,7 +127,9 @@ a.pill {
 
 @media (min-width: 761px) {
   .data-table td[data-label="Anúncio"],
-  .data-table td[data-label="Tipo"] {
+  .data-table td[data-label="Tipo"],
+  .data-table td[data-label="Preço"],
+  .data-table td[data-label="Lido em"] {
     white-space: nowrap;
   }
 }

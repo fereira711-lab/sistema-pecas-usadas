@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/base.css?v=16">
-  <link rel="stylesheet" href="../css/ml-anuncios.css?v=3">
+  <link rel="stylesheet" href="../css/ml-anuncios.css?v=4">
 </head>
 <body data-auth="protected" class="auth-checking ui-v2">
   <main class="page">
@@ -18,12 +18,15 @@
         <p class="page-head__subtitle" id="resumoAnuncios">Carregando anúncios…</p>
       </div>
       <div class="page-head__actions">
+        <button type="button" class="btn btn--quiet" id="botaoCampos" aria-expanded="false">Escolher o que mostrar</button>
         <button type="button" id="botaoAtualizarTodos" class="btn btn--secondary" hidden>Atualizar todos</button>
         <a class="btn btn--primary" href="anunciar.html"><i class="ri-add-line" aria-hidden="true"></i>Nova postagem</a>
       </div>
     </header>
 
     <p id="mensagemAnuncios" class="page-message" role="status"></p>
+
+    <section class="card escolha-cartao" id="escolhaCampos" aria-label="Campos mostrados" hidden></section>
 
     <div class="toolbar">
       <div class="toolbar__group">
@@ -43,18 +46,8 @@
 
     <section class="card card--table" aria-label="Lista de anúncios">
       <div class="table-wrap">
-        <table class="data-table data-table--responsive">
-          <thead>
-            <tr>
-              <th scope="col">Peça</th>
-              <th scope="col">Anúncio</th>
-              <th scope="col">Tipo</th>
-              <th scope="col" class="num">No anúncio</th>
-              <th scope="col" class="num">Estoque</th>
-              <th scope="col">Situação</th>
-              <th scope="col"><span class="sr-only">Ações</span></th>
-            </tr>
-          </thead>
+        <table class="data-table data-table--responsive tabela-anuncios">
+          <thead id="cabecalhoAnuncios"></thead>
           <tbody id="tabelaAnuncios"></tbody>
         </table>
       </div>
@@ -64,9 +57,11 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js?v=6"></script>
   <script src="../js/auth.js?v=6"></script>
-  <script src="../js/supabase-service.js?v=44"></script>
+  <script src="../js/supabase-service.js?v=45"></script>
+  <script src="../js/moeda-utils.js?v=2"></script>
   <script src="../js/ml-anuncios-comum.js?v=3"></script>
-  <script src="../js/anuncios.js?v=4"></script>
+  <script src="../js/ml-campos-anuncio.js?v=1"></script>
+  <script src="../js/anuncios.js?v=5"></script>
   <script src="../js/sidebar.js?v=18"></script>
 </body>
 </html>

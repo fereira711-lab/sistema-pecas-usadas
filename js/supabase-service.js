@@ -1464,7 +1464,7 @@
     throw new Error(detalhe?.erro || "Não foi possível falar com o servidor.");
   }
 
-  const CAMPOS_ANUNCIO = "peca_id, estado, item_id, link, tipo:enviado->anuncio->>listing_type_id, situacao:resposta->situacao, criado_em";
+  const CAMPOS_ANUNCIO = "peca_id, estado, item_id, link, tipo:enviado->anuncio->>listing_type_id, termos:enviado->anuncio->sale_terms, situacao:resposta->situacao, criado_em";
 
   // Envio ativo da peça no Mercado Livre (publicado ou aguardando conferência). Só leitura.
   async function buscarAnuncioDaPeca(pecaId) {
