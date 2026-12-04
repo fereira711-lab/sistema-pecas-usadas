@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/base.css?v=16">
-  <link rel="stylesheet" href="../css/ml-veiculos.css?v=1">
+  <link rel="stylesheet" href="../css/ml-veiculos.css?v=2">
 </head>
 <body data-auth="protected" class="auth-checking ui-v2">
   <main class="page">
@@ -142,6 +142,16 @@
             <button type="button" id="botaoEnviarVeiculos" class="btn btn--primary" disabled>Enviar veículos ao anúncio</button>
           </p>
           <div id="resultadoEnvioVeiculos" role="status"></div>
+          <div id="posicoesVeiculos" hidden>
+            <h3>Posições (opcional)</h3>
+            <p id="resumoPosicoes"></p>
+            <ul id="listaPosicoes" class="posicoes-lista"></ul>
+            <div id="novaPosicao" hidden>
+              <p>Crie uma posição combinando até 4 áreas do veículo.</p>
+              <div class="posicoes-areas" id="areasPosicao" role="group" aria-label="Áreas do veículo"></div>
+              <p><button type="button" id="botaoCriarPosicao" class="btn btn--secondary" disabled>Criar posição</button></p>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -205,8 +215,8 @@
   <script src="../js/supabase-service.js?v=41"></script>
   <script src="../js/ml-anuncio-regras.js?v=5"></script>
   <script src="../js/ml-veiculos.js?v=2"></script>
-  <script src="../js/ml-envio-veiculos.js?v=2"></script>
-  <script src="../js/anunciar.js?v=9"></script>
+  <script src="../js/ml-envio-veiculos.js?v=3"></script>
+  <script src="../js/anunciar.js?v=10"></script>
   <script src="../js/sidebar.js?v=16"></script>
 </body>
 </html>

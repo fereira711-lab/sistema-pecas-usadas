@@ -7,6 +7,12 @@
   let pecaId = () => null;
   let salvarFicha = async () => false;
   let pendentes = 0;
+  // Posições escolhidas ([[{ id, nome }]]) e as áreas que o Mercado Livre aceita para a peça (só depois de conferir).
+  const MAX_AREAS = 4;
+  const MAX_POSICOES = 4;
+  let posicoes = [];
+  let opcoes = null;
+  let marcadas = [];
 
   function escaparHtml(valor) {
     return String(valor ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -22,7 +28,62 @@
     ].filter(Boolean).map(linha => `<p>${linha}</p>`).join("");
   }
 
+  const nomeDaPosicao = posicao => posicao.map(area => area.nome).join(" ");
+  const marcaDaPosicao = ids => [...ids].sort().join("+");
+
+  // Área que não pode ser marcada: limite atingido ou oposta a uma já marcada.
+  function areaBloqueada(opcao, escolhidas) {
+    if (escolhidas.includes(opcao.id)) return false;
+    return escolhidas.length >= MAX_AREAS || opcao.opostos.some(id => escolhidas.includes(id));
+  }
+
+  function desenharPosicoes() {
+    el("posicoesVeiculos").hidden = !posicoes.length && !opcoes?.length;
+    el("resumoPosicoes").textContent = posicoes.length
+      ? "Vão junto com os itens por enviar. Os já enviados não mudam."
+      : "Nenhuma posição. Use só se a peça tiver lado ou posição de montagem.";
+    el("listaPosicoes").innerHTML = posicoes.map((posicao, indice) =>
+      `<li><span class="pill pill--neutral">${escaparHtml(nomeDaPosicao(posicao))}</span><button type="button" class="btn btn--quiet btn--compact" data-tirar="${indice}">Remover</button></li>`).join("");
+    el("novaPosicao").hidden = !opcoes?.length || posicoes.length >= MAX_POSICOES;
+    el("areasPosicao").innerHTML = (opcoes || []).map(opcao =>
+      `<button type="button" class="choice" data-area="${escaparHtml(opcao.id)}" aria-pressed="${marcadas.includes(opcao.id)}"${areaBloqueada(opcao, marcadas) ? " disabled" : ""}>${escaparHtml(opcao.nome)}</button>`).join("");
+    el("botaoCriarPosicao").disabled = !marcadas.length;
+  }
+
+  function marcarArea(evento) {
+    const id = evento.target.closest("[data-area]")?.dataset.area;
+    if (!id) return;
+    marcadas = marcadas.includes(id) ? marcadas.filter(item => item !== id) : [...marcadas, id];
+    desenharPosicoes();
+  }
+
+  async function guardarPosicoes() {
+    desenharPosicoes();
+    if (!await salvarFicha()) saida.textContent = "Não foi possível salvar as posições. Use Salvar ficha.";
+  }
+
+  function criarPosicao() {
+    if (!marcadas.length || posicoes.length >= MAX_POSICOES) return;
+    const nova = marcadas.map(id => ({ id, nome: opcoes.find(opcao => opcao.id === id).nome }));
+    marcadas = [];
+    const repetida = posicoes.some(posicao => marcaDaPosicao(posicao.map(area => area.id)) === marcaDaPosicao(nova.map(area => area.id)));
+    if (!repetida) posicoes = [...posicoes, nova];
+    guardarPosicoes();
+  }
+
+  function tirarPosicao(evento) {
+    const indice = evento.target.closest("[data-tirar]")?.dataset.tirar;
+    if (indice === undefined) return;
+    posicoes = posicoes.filter((_, atual) => atual !== Number(indice));
+    guardarPosicoes();
+  }
+
   function mostrarResposta(resposta) {
+    if (resposta.posicoes !== undefined) {
+      opcoes = resposta.posicoes;
+      marcadas = [];
+      desenharPosicoes();
+    }
     const travado = resposta.envio === "enviando" || resposta.envio === "sem_resposta";
     pendentes = travado ? 0 : resposta.pendentes;
     botaoEnviar.disabled = !pendentes;
@@ -60,13 +121,17 @@
   }
 
   async function enviar() {
-    const pergunta = `Enviar ${pendentes} ${pendentes === 1 ? "item" : "itens"} da lista ao anúncio?\n\nCada item pode virar várias compatibilidades. O Pátio ainda não remove o que foi enviado: a remoção é no painel do Mercado Livre.`;
+    const comPosicao = posicoes.length ? `\nPosições: ${posicoes.map(nomeDaPosicao).join("; ")}.` : "";
+    const pergunta = `Enviar ${pendentes} ${pendentes === 1 ? "item" : "itens"} da lista ao anúncio?${comPosicao}\n\nCada item pode virar várias compatibilidades. O Pátio ainda não remove o que foi enviado: a remoção é no painel do Mercado Livre.`;
     if (!pendentes || !window.confirm(pergunta)) return;
-    await pedir("enviar", { conferido: pendentes });
+    await pedir("enviar", { conferido: pendentes, posicoes: posicoes.map(posicao => posicao.map(area => area.id)) });
   }
 
   botaoConferir.addEventListener("click", conferir);
   botaoEnviar.addEventListener("click", enviar);
+  el("areasPosicao").addEventListener("click", marcarArea);
+  el("botaoCriarPosicao").addEventListener("click", criarPosicao);
+  el("listaPosicoes").addEventListener("click", tirarPosicao);
 
   window.mlEnvioVeiculos = {
     iniciar(lerPecaId, salvar) {
@@ -74,6 +139,11 @@
       salvarFicha = salvar;
     },
     mostrar(publicado) { el("envioVeiculos").hidden = !publicado; },
+    ler: () => ({ posicoes }),
+    definir(ficha) {
+      posicoes = Array.isArray(ficha?.posicoes) ? ficha.posicoes.filter(posicao => Array.isArray(posicao) && posicao.length) : [];
+      desenharPosicoes();
+    },
     // A lista mudou: só volta a enviar depois de conferir.
     invalidar() {
       pendentes = 0;

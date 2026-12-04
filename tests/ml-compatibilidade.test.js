@@ -11,12 +11,15 @@ const ENV = { SUPABASE_URL: "https://projeto.exemplo", ML_CLIENT_ID: "app", ML_C
 const VEICULO = { marca: { id: "1" }, modelo: { id: "2" }, ano: { id: "3" }, versao: { id: "4" }, motor: null };
 const ITEM = { seller_id: 3683311088, user_product_id: "MLBU77", category_id: "MLB47127", domain_id: "MLB-VEHICLE_CYLINDER_HEADS", tags: ["incomplete_compatibilities"] };
 
+const area = (value_id, value_name, opposite_values = []) => ({ value_id, value_name, opposite_values });
+const POSICOES = { attributes_values: [{ attribute_id: "POSITION", values: [area("10", "Dianteira", ["11"]), area("11", "Traseira", ["10"]), area("20", "Esquerda")] }] };
+
 function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos = null, lista = [VEICULO], reserva = true, dono = { id: 3683311088, tags: ["test_user"] } } = {}) {
   const chamadas = [];
   const gravados = [];
   const banco = {
     async lerConexao() { return { ml_user_id: "3683311088", situacao: "conectada", access_token: "acesso", expira_em: null }; },
-    async lerEnvioDeVeiculos() { return { id: 3, estado: "publicado", item_id: "MLB999", resposta: { anuncio: {} }, veiculos }; },
+    async lerEnvioDeVeiculos() { return { id: 3, estado: "publicado", item_id: "MLB999", resposta: { anuncio: {}, posicoes: { dominio: "MLB-VEHICLE_CYLINDER_HEADS", status: 200, corpo: POSICOES } }, veiculos }; },
     async lerVeiculosDaPeca() { return { veiculos: lista, observacaoVeiculos: "motor 1.4" }; },
     async reservarEnvioDeVeiculos(id, registro) { gravados.push(["reserva", registro]); return reserva; },
     async atualizarAnuncio(id, mudanca) { gravados.push(["grava", mudanca]); }
@@ -27,11 +30,11 @@ function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos
     let resposta = [200, ITEM];
     if (caminho === "/users/me") resposta = [200, dono];
     else if (caminho.startsWith("/user-products/")) resposta = opcoes.method === "GET" ? [200, { products: [{ total: 4 }, {}] }] : typeof envio === "function" ? envio() : envio;
-    else if (caminho.startsWith("/catalog_compatibilities/")) resposta = [200, { values: [] }];
+    else if (caminho.startsWith("/catalog_compatibilities/")) resposta = [200, POSICOES];
     if (resposta[0] === null) throw new Error("sem resposta");
     return { status: resposta[0], json: async () => resposta[1] };
   };
-  const pedir = async (acao, conferido) => (await carregar()).tratarCompatibilidade({ env: ENV, banco, buscar, pedido: { pecaId: 7, acao, conferido } });
+  const pedir = async (acao, conferido, posicoes) => (await carregar()).tratarCompatibilidade({ env: ENV, banco, buscar, pedido: { pecaId: 7, acao, conferido, posicoes } });
   const escritas = () => chamadas.filter(chamada => chamada.metodo !== "GET");
   return { chamadas, gravados, escritas, pedir };
 }
@@ -90,6 +93,25 @@ test("compatibilidade: recusa no segundo lote para o envio e mantém o primeiro"
   assert.deepEqual([corpo.envio, corpo.enviadosAgora, corpo.pendentes], ["recusado", 10, 14]);
   assert.deepEqual(corpo.erros, ["motivo do Mercado Livre"]);
   assert.equal(falso.gravados.at(-1)[1].veiculos.enviados.length, 10);
+});
+
+test("compatibilidade: posição vai em cada item, com os nomes oficiais", async () => {
+  const falso = cenario();
+  const { corpo } = await falso.pedir("enviar", 1, [["10", "20"]]);
+
+  assert.equal(corpo.envio, "criado");
+  assert.deepEqual(falso.escritas()[0].corpo.products_families[0].restrictions, [{
+    attribute_id: "POSITION", attribute_values: [{ values: [{ value_id: "10", value_name: "Dianteira" }, { value_id: "20", value_name: "Esquerda" }] }]
+  }]);
+});
+
+test("compatibilidade: posição inventada, oposta ou repetida não é enviada", async () => {
+  for (const posicoes of [[["99"]], [["10", "11"]], [["20"], ["20"]], [[]], "10"]) {
+    const falso = cenario();
+    const { status } = await falso.pedir("enviar", 1, posicoes);
+    assert.equal(status, 400);
+    assert.equal(falso.escritas().length, 0);
+  }
 });
 
 test("compatibilidade: não envia sem reserva, com lista diferente, já enviada ou em outra conta", async () => {

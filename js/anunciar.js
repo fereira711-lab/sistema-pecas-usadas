@@ -427,7 +427,8 @@
       naoSeAplica: naoSeAplica(),
       garantia: garantia(),
       retirada: el("retiradaLocal").value,
-      ...window.mlVeiculos.ler()
+      ...window.mlVeiculos.ler(),
+      ...window.mlEnvioVeiculos.ler()
     };
     try {
       await window.supabaseService.salvarFichaAnuncio(peca.id, ficha);
@@ -449,6 +450,7 @@
     descricao.value = ficha.descricao ?? descricao.value;
     el("retiradaLocal").value = ficha.retirada || "";
     window.mlVeiculos.definir(ficha);
+    window.mlEnvioVeiculos.definir(ficha);
     if (!ficha.categoria) return;
 
     categoria.innerHTML = `<option value="${escaparHtml(ficha.categoria.id)}">${escaparHtml(ficha.categoria.nome)}</option>`;

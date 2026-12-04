@@ -11,6 +11,9 @@ const LIMITE_DO_CLIQUE_MS = 80 * 1000;
 const POR_LOTE = 10;
 const MAXIMO = 200;
 const MAX_OBSERVACAO = 500;
+// Como no painel do Mercado Livre: cada posição combina até 4 áreas do veículo.
+const MAX_AREAS = 4;
+const MAX_POSICOES = 4;
 const ATRIBUTOS = [["marca", "BRAND"], ["modelo", "MODEL"], ["ano", "VEHICLE_YEAR"], ["versao", "SHORT_VERSION"], ["motor", "ENGINE"]];
 
 function texto(valor) {
@@ -33,14 +36,40 @@ function veiculoValido(item) {
   });
 }
 
-export function montarCorpo(veiculos, observacao, categoriaId) {
+// Opções de posição lidas do Mercado Livre para o tipo de peça.
+export function lerOpcoesDePosicao(corpo) {
+  const atributo = (Array.isArray(corpo?.attributes_values) ? corpo.attributes_values : []).find(item => item?.attribute_id === "POSITION");
+  return (Array.isArray(atributo?.values) ? atributo.values : [])
+    .map(valor => ({ id: texto(valor?.value_id), nome: texto(valor?.value_name), opostos: Array.isArray(valor?.opposite_values) ? valor.opposite_values.map(texto) : [] }))
+    .filter(valor => valor.id && valor.nome);
+}
+
+// Escolha da tela (listas de códigos) conferida contra as opções do Mercado Livre. null = inválida.
+export function montarRestricoes(escolhidas, opcoes) {
+  if (!Array.isArray(escolhidas) || escolhidas.length > MAX_POSICOES) return null;
+  const vistas = new Set();
+  const posicoes = [];
+  for (const ids of escolhidas) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > MAX_AREAS || new Set(ids).size !== ids.length) return null;
+    const valores = ids.map(id => opcoes.find(opcao => opcao.id === id));
+    if (valores.some(valor => !valor || valor.opostos.some(oposto => ids.includes(oposto)))) return null;
+    const marca = [...ids].sort().join("+");
+    if (vistas.has(marca)) return null;
+    vistas.add(marca);
+    posicoes.push({ values: valores.map(valor => ({ value_id: valor.id, value_name: valor.nome })) });
+  }
+  return posicoes.length ? [{ attribute_id: "POSITION", attribute_values: posicoes }] : [];
+}
+
+export function montarCorpo(veiculos, observacao, categoriaId, restricoes = []) {
   return {
     domain_id: DOMINIO_VEICULOS,
     category_id: categoriaId,
     products_families: veiculos.map(item => ({
       domain_id: DOMINIO_VEICULOS,
       attributes: ATRIBUTOS.filter(([campo]) => item[campo]?.id).map(([campo, id]) => ({ id, value_id: item[campo].id })),
-      ...(observacao ? { note: observacao } : {})
+      ...(observacao ? { note: observacao } : {}),
+      ...(restricoes.length ? { restrictions: restricoes } : {})
     }))
   };
 }
@@ -53,9 +82,10 @@ function motivos(corpo) {
   return causas.length ? causas.slice(0, 8) : [texto(corpo?.message) || "O Mercado Livre não informou o motivo."];
 }
 
+const lerCompatibilidades = (ler, produtoId) => ler(`/user-products/${produtoId}/compatibilities?main_domain_id=${DOMINIO_VEICULOS}`);
+
 // O que o anúncio tem agora. null = não foi possível ler: nunca vira zero.
-async function lerNoAnuncio(ler, item, produtoId) {
-  const resposta = await ler(`/user-products/${produtoId}/compatibilities?main_domain_id=${DOMINIO_VEICULOS}`);
+function resumoDoAnuncio(resposta, item) {
   const produtos = resposta.status === 200 && Array.isArray(resposta.corpo?.products) ? resposta.corpo.products : null;
   return {
     total: produtos ? produtos.reduce((soma, produto) => soma + (Number.isInteger(produto?.total) ? produto.total : 1), 0) : null,
@@ -95,15 +125,22 @@ export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora 
   const pendentes = lista.filter(veiculo => !anteriores.includes(chaveDoVeiculo(veiculo)));
 
   if (acao === "conferir") {
-    // Opções de posição aceitas para este tipo de peça: guardadas como vieram, para montar a tela de posição.
+    // Opções de posição e compatibilidades do anúncio: guardadas como vieram, para conferir o formato.
     const dominio = texto(item.domain_id);
+    let posicoes = null;
     if (/^MLB-[A-Z0-9_]+$/.test(dominio)) {
-      const posicoes = await ler(`/catalog_compatibilities/restrictions/values?main_domain_id=${DOMINIO_VEICULOS}&secondary_domain_id=${dominio}`);
-      await banco.atualizarAnuncio(registro.id, { resposta: { ...registro.resposta, posicoes: { dominio, status: posicoes.status, corpo: posicoes.corpo } } });
+      const lidas = await ler(`/catalog_compatibilities/restrictions/values?main_domain_id=${DOMINIO_VEICULOS}&secondary_domain_id=${dominio}`);
+      posicoes = { dominio, status: lidas.status, corpo: lidas.corpo };
     }
+    const atuais = await lerCompatibilidades(ler, produtoId);
+    await banco.atualizarAnuncio(registro.id, { resposta: { ...registro.resposta, ...(posicoes ? { posicoes } : {}), compatibilidades: atuais } });
     return {
       status: 200,
-      corpo: { envio: registro.veiculos?.estado ?? null, enviados: anteriores.length, pendentes: pendentes.length, anuncio: await lerNoAnuncio(ler, item, produtoId) }
+      corpo: {
+        envio: registro.veiculos?.estado ?? null, enviados: anteriores.length, pendentes: pendentes.length,
+        posicoes: posicoes?.status === 200 ? lerOpcoesDePosicao(posicoes.corpo) : null,
+        anuncio: resumoDoAnuncio(atuais, item)
+      }
     };
   }
 
@@ -112,6 +149,11 @@ export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora 
   if (pendentes.length > MAXIMO) return falha(409, `Envie no máximo ${MAXIMO} veículos.`);
   if (observacao.length > MAX_OBSERVACAO) return falha(400, `A observação passa de ${MAX_OBSERVACAO} caracteres.`);
   if (Number(pedido.conferido) !== pendentes.length) return falha(409, "A lista mudou. Confira de novo antes de enviar.");
+
+  const guardadas = registro.resposta?.posicoes;
+  const opcoes = guardadas?.dominio === texto(item.domain_id) ? lerOpcoesDePosicao(guardadas.corpo) : [];
+  const restricoes = montarRestricoes(pedido.posicoes ?? [], opcoes);
+  if (!restricoes) return falha(400, "Posição inválida para esta peça. Confira o anúncio e escolha de novo.");
 
   // O dono do token é conferido no próprio Mercado Livre antes de qualquer escrita.
   const dono = await ler("/users/me");
@@ -130,7 +172,7 @@ export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora 
   for (let i = 0; i < pendentes.length; i += POR_LOTE) {
     if (i && relogio() - inicio > LIMITE_DO_CLIQUE_MS) break;
     const lote = pendentes.slice(i, i + POR_LOTE);
-    const corpo = montarCorpo(lote, observacao, categoriaId);
+    const corpo = montarCorpo(lote, observacao, categoriaId, restricoes);
     const chaves = lote.map(chaveDoVeiculo);
     const antes = { estado: "enviando", enviados, ultimo: { em, chaves, corpo } };
     if (i) await banco.atualizarAnuncio(registro.id, { veiculos: antes });
@@ -166,7 +208,7 @@ export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora 
       erros: estado === "recusado" ? motivos(ultimo.resposta) : [],
       pendentes: pendentes.length - enviadosAgora,
       enviados: enviados.length,
-      anuncio: enviadosAgora ? await lerNoAnuncio(ler, item, produtoId) : null
+      anuncio: enviadosAgora ? resumoDoAnuncio(await lerCompatibilidades(ler, produtoId), item) : null
     }
   };
 }
