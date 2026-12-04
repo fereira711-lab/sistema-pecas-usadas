@@ -205,6 +205,19 @@ function pertenceAPeca(registro, produto, pecaId) {
   return Number(registro?.pecaId || registro?.peca_id || 0) === Number(pecaId);
 }
 
+// Peça já anunciada: o botão abre direto o anúncio (mesmo sem estoque). Se a leitura falhar,
+// continua apontando para a postagem, que também leva ao anúncio.
+async function apontarParaAnuncio(link, pecaId) {
+  try {
+    if (!await window.supabaseService?.buscarAnuncioDaPeca?.(pecaId)) return;
+    link.textContent = "Ver anúncio";
+    link.href = `anuncio.html?pecaId=${encodeURIComponent(pecaId)}`;
+    link.hidden = false;
+  } catch (erro) {
+    console.error("Erro ao ler o anúncio da peça:", erro);
+  }
+}
+
 function obterImagemUrlProduto(produto) {
   return String(produto.imagemUrl || produto.imagem_url || "").trim();
 }
@@ -1099,7 +1112,9 @@ function renderizarDadosProduto(produto) {
   const linkAnunciar = document.getElementById("linkAnunciarProduto");
   if (linkAnunciar) {
     linkAnunciar.hidden = vendida;
+    linkAnunciar.textContent = "Anunciar no Mercado Livre";
     linkAnunciar.href = `anunciar.html?pecaId=${encodeURIComponent(produto.id)}`;
+    apontarParaAnuncio(linkAnunciar, produto.id);
   }
   if (linkLancarCustoProduto) linkLancarCustoProduto.href = `cadastro-custo.html?pecaId=${encodeURIComponent(produto.id)}`;
   if (botaoImagemProduto) botaoImagemProduto.textContent = imagemUrl ? "Trocar imagem" : "Adicionar imagem";

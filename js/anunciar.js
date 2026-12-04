@@ -24,7 +24,7 @@
   let saldo = 0;
   let detalhes = null;
   let pedidoCategoria = 0;
-  let anuncio = null;
+  let semConfirmacao = false;
   let enviando = false;
   let fotos = [];
   const camposMedida = [...document.querySelectorAll("[data-medida]")];
@@ -82,8 +82,8 @@
     el("situacaoPreparo").className = `pill ${pendencias.length ? "pill--warning" : "pill--success"}`;
     el("listaPendencias").innerHTML = pendencias.map(item => `<li>${escaparHtml(item)}</li>`).join("");
 
-    botaoPublicar.disabled = enviando || Boolean(anuncio) || pendencias.length > 0;
-    // Conferir não publica: continua disponível mesmo com a peça já anunciada.
+    botaoPublicar.disabled = enviando || semConfirmacao || pendencias.length > 0;
+    // Conferir não publica: continua disponível mesmo sem a confirmação de um envio.
     botaoValidar.disabled = enviando || pendencias.length > 0;
 
     const tipoGarantia = detalhes?.garantia?.tipos.find(item => item.id === garantiaTipo.value);
@@ -147,23 +147,10 @@
     tipoAnuncio.innerHTML = `<option value="">${inicial}</option>${tipos.map(item => `<option value="${escaparHtml(item.id)}">${escaparHtml(item.nome)}</option>`).join("")}`;
   }
 
-  function mostrarAnuncio() {
-    el("avisoPublicado").hidden = !anuncio;
-    if (!anuncio) return;
-    el("resumoPublicado").textContent = [
-      anuncio.item_id,
-      anuncio.tipo ? window.mlAnuncios.nomeDoTipo(anuncio.tipo) : "",
-      window.mlAnuncios.classificar(anuncio, saldo).texto
-    ].filter(Boolean).join(" · ");
-    el("linkAnuncio").href = `anuncio.html?pecaId=${encodeURIComponent(peca.id)}`;
-    el("resultadoPublicacao").innerHTML = anuncio.estado === "publicado"
-      ? `<p><span class="pill pill--success">Publicado</span> ${escaparHtml(anuncio.item_id)}${/^https:\/\//.test(anuncio.link || "") ? ` · <a href="${escaparHtml(anuncio.link)}" target="_blank" rel="noopener">Ver no Mercado Livre</a>` : ""}</p>`
-      : `<p><span class="pill pill--warning">Aguardando conferência</span> O envio ficou sem confirmação. Não publique de novo: confira antes no Mercado Livre.</p>`;
-  }
-
-  async function lerAnuncio() {
-    anuncio = await window.supabaseService.buscarAnuncioDaPeca(peca.id);
-    mostrarAnuncio();
+  // Peça já anunciada não volta à postagem: vai para a tela do anúncio. O recado aparece lá.
+  function abrirAnuncio(recado) {
+    if (recado) window.sessionStorage.setItem("ml:recadoAnuncio", JSON.stringify({ pecaId: peca.id, ...recado }));
+    window.location.replace(`anuncio.html?pecaId=${encodeURIComponent(peca.id)}`);
   }
 
   function dadosDoEnvio() {
@@ -221,24 +208,23 @@
     await salvarFicha();
     try {
       const resposta = await window.supabaseService.chamarFuncao("ml-publicar", dadosDoEnvio());
-      await lerAnuncio();
-      if (resposta.estado === "publicado") {
-        avisar(resposta.aviso || "Anúncio publicado.", resposta.aviso ? "" : "success");
-      } else if (resposta.estado === "recusado") {
+      if (resposta.estado === "recusado") {
         avisar("O Mercado Livre recusou o anúncio. Nada foi criado.");
         el("resultadoPublicacao").innerHTML = `<ul>${resposta.erros.map(item => `<li>${escaparHtml(item)}</li>`).join("")}</ul>`;
+      } else if (resposta.estado === "publicado") {
+        abrirAnuncio({ texto: resposta.aviso || "Anúncio publicado.", tipo: resposta.aviso ? "" : "success" });
       } else {
-        avisar("O envio ficou sem confirmação.");
+        abrirAnuncio({ texto: "O envio ficou sem confirmação.", tipo: "" });
       }
     } catch (erro) {
       console.error("Erro ao publicar:", erro);
       avisar(erro.message || "Não foi possível publicar.");
       // Sem resposta da função não prova que nada saiu: a situação é relida no banco.
       try {
-        await lerAnuncio();
+        if (await window.supabaseService.buscarAnuncioDaPeca(peca.id)) abrirAnuncio({ texto: erro.message || "O envio ficou sem confirmação.", tipo: "" });
       } catch {
-        anuncio = { estado: "sem_resposta" };
-        mostrarAnuncio();
+        semConfirmacao = true;
+        el("resultadoPublicacao").innerHTML = `<p><span class="pill pill--warning">Aguardando conferência</span> O envio ficou sem confirmação. Não publique de novo: confira antes no Mercado Livre.</p>`;
       }
     } finally {
       enviando = false;
@@ -500,6 +486,7 @@
         return;
       }
       peca = dados;
+      if (await window.supabaseService.buscarAnuncioDaPeca(peca.id)) return abrirAnuncio();
       saldo = window.supabaseService.calcularSaldoPeca(peca, entradas).quantidadeDisponivel;
       el("voltarPeca").href = `detalhes-produto.html?pecaId=${encodeURIComponent(peca.id)}`;
       el("resumoPeca").textContent = [
@@ -522,7 +509,6 @@
       ].filter(Boolean).join("\n");
       el("conteudoAnuncio").hidden = false;
       mostrarFotos();
-      await lerAnuncio();
       if (peca.mlFicha) await restaurarFicha(peca.mlFicha);
       conferir();
     } catch (erro) {

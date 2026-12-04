@@ -80,6 +80,13 @@
     el("abaVeiculos").hidden = botao.dataset.aba !== "veiculos";
   }
 
+  // Recado deixado pela postagem logo depois de publicar.
+  function mostrarRecado() {
+    const recado = JSON.parse(window.sessionStorage.getItem("ml:recadoAnuncio") || "null");
+    window.sessionStorage.removeItem("ml:recadoAnuncio");
+    if (Number(recado?.pecaId) === pecaId) avisar(recado.texto, recado.tipo);
+  }
+
   async function carregar() {
     try {
       const [dados, entradas, ativo] = await Promise.all([
@@ -108,6 +115,7 @@
       contarVeiculos();
       el("conteudoAnuncio").hidden = false;
       mostrar();
+      mostrarRecado();
     } catch (erro) {
       console.error("Erro ao carregar o anúncio:", erro);
       el("resumoPeca").textContent = "";
