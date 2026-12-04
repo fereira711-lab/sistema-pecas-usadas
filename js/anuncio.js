@@ -3,7 +3,7 @@
 (function () {
   const el = id => document.getElementById(id);
   const pecaId = Number(new URLSearchParams(window.location.search).get("pecaId"));
-  const BOTOES = { botaoSituacao: "situacao", botaoDescricao: "descricao", botaoPausar: "pausar", botaoReativar: "reativar" };
+  const BOTOES = { botaoSituacao: "situacao", botaoDescricao: "descricao", botaoPausar: "pausar", botaoReativar: "reativar", botaoIgualar: "igualar" };
   let peca = null;
   let saldo = 0;
   let anuncio = null;
@@ -22,7 +22,7 @@
   function mostrar() {
     const publicado = anuncio.estado === "publicado";
     const situacao = window.mlAnuncios.classificar(anuncio, saldo);
-    const pode = window.mlAnuncios.acoesPossiveis(anuncio);
+    const pode = window.mlAnuncios.acoesPossiveis(anuncio, saldo);
     desenharResumo(situacao);
     const sobreAutomacao = publicado && anuncio.situacao ? window.mlAnuncios.avisoDeAutomacao(anuncio) : "";
     el("avisoAutomacao").textContent = sobreAutomacao;
@@ -40,6 +40,7 @@
     el("botaoDescricao").hidden = !pode.descricao;
     el("botaoPausar").hidden = !pode.pausar;
     el("botaoReativar").hidden = !pode.reativar;
+    el("botaoIgualar").hidden = !pode.igualar;
     el("botaoReativar").disabled = saldo < 1;
     el("botaoReativar").title = saldo < 1 ? "A peça está sem estoque" : "";
     // O Mercado Livre devolve o endereço do anúncio com "http".

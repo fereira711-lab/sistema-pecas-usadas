@@ -1,11 +1,12 @@
 // O que as telas de anúncios têm em comum: situação, tipo, botões e as ações sobre um anúncio publicado.
-// Quem decide e confere é a função ml-anuncio; nada muda sem clique (pausar e reativar pedem confirmação).
+// Quem decide e confere é a função ml-anuncio; os botões pedem confirmação antes de escrever.
 (function () {
   const TIPOS = { gold_special: "Clássico", gold_pro: "Premium", free: "Grátis" };
   const PERGUNTAS = {
     descricao: "Enviar a descrição deste anúncio ao Mercado Livre?",
     pausar: "Pausar este anúncio no Mercado Livre? Ele deixa de vender até ser reativado.",
-    reativar: "Reativar este anúncio no Mercado Livre? Ele volta a vender. Se anunciar mais que o estoque, a quantidade é reduzida."
+    reativar: "Reativar este anúncio no Mercado Livre? Ele volta a vender, com a quantidade igual ao estoque do Pátio.",
+    igualar: "Deixar a quantidade do anúncio igual ao estoque do Pátio? Se houve venda no Mercado Livre sem baixa aqui, a unidade volta a ser oferecida."
   };
 
   const escapar = valor => String(valor ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
@@ -19,7 +20,7 @@
     if (situacao.status === "closed") return { texto: "Encerrado", pilula: "neutral", grupo: "outros" };
     if (situacao.status === "paused") return { texto: "Pausado", pilula: "neutral", grupo: "pausados" };
     if (situacao.status === "active") {
-      return saldo <= 0 || situacao.quantidade > saldo
+      return saldo <= 0 || (Number.isInteger(situacao.quantidade) && situacao.quantidade !== saldo)
         ? { texto: "Conferir quantidade", pilula: "warning", grupo: "conferir" }
         : { texto: "Ativo", pilula: "success", grupo: "ativos" };
     }
@@ -53,25 +54,28 @@
   }
 
   // Sem leitura ainda, oferece pausar: o servidor confere a situação antes de escrever.
-  function acoesPossiveis(anuncio) {
+  function acoesPossiveis(anuncio, saldo) {
     const publicado = anuncio?.estado === "publicado";
     const status = anuncio?.situacao?.status;
     return {
       atualizar: publicado,
       pausar: publicado && !["paused", "closed"].includes(status),
       reativar: publicado && status === "paused",
+      igualar: publicado && ["active", "paused"].includes(status) && saldo > 0 &&
+        Number.isInteger(anuncio.situacao.quantidade) && anuncio.situacao.quantidade !== saldo,
       descricao: publicado && anuncio.situacao?.descricao === "nao"
     };
   }
 
   // Botões de uma linha de lista. "Reativar" fica travado sem estoque.
   function botoes(anuncio, pecaId, saldo, { pausar = true, abrir = "Abrir" } = {}) {
-    const pode = acoesPossiveis(anuncio);
+    const pode = acoesPossiveis(anuncio, saldo);
     const id = Number(pecaId);
     const botao = (acao, texto, travado = "") =>
       `<button type="button" class="btn btn--secondary btn--compact" data-acao="${acao}" data-peca="${id}"${travado ? ` disabled title="${travado}"` : ""}>${texto}</button>`;
     return [
       pode.atualizar ? botao("situacao", "Atualizar") : "",
+      pode.igualar ? botao("igualar", "Igualar ao estoque") : "",
       pode.reativar ? botao("reativar", "Reativar", saldo > 0 ? "" : "A peça está sem estoque") : "",
       pausar && pode.pausar ? botao("pausar", "Pausar") : "",
       `<a class="btn btn--quiet btn--compact" href="anuncio.html?pecaId=${id}">${escapar(abrir)}</a>`

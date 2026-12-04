@@ -168,13 +168,72 @@ test("sincronizar: estoque zerado pausa; estoque menor reduz a quantidade", asyn
   assert.equal(ajuste.aviso, "Quantidade do anúncio ajustada para 2.");
 });
 
-test("sincronizar: nunca aumenta nem reativa, e não escreve sem necessidade", async () => {
+test("sincronizar: a quantidade do anúncio sobe até o estoque", async () => {
+  for (const item of [ATIVO, PAUSADO]) {
+    const falso = cenario({ item: [200, { ...item, sold_quantity: 0 }], saldo: 5 });
+    const { corpo } = await falso.consultar("sincronizar");
+    assert.deepEqual(corpos(falso), [{ available_quantity: 5 }]);
+    assert.equal(corpo.situacao.quantidade, 5);
+    assert.equal(corpo.situacao.status, item.status);
+  }
+});
+
+test("sincronizar: com venda no Mercado Livre, só aumenta pelo clique em igualar", async () => {
+  const vendido = { ...ATIVO, sold_quantity: 1 };
+  const sozinho = cenario({ item: [200, vendido], saldo: 2 });
+  const aviso = (await sozinho.consultar("sincronizar")).corpo;
+  assert.equal(sozinho.escritas().length, 0);
+  assert.equal(aviso.confirmarAumento, true);
+  assert.equal(aviso.ok, false);
+
+  const clique = cenario({ item: [200, vendido], saldo: 2 });
+  const { corpo } = await clique.consultar("igualar");
+  assert.deepEqual(corpos(clique), [{ available_quantity: 2 }]);
+  assert.equal(corpo.ok, true);
+});
+
+test("sincronizar: reativa só o que parou por falta de estoque", async () => {
+  const pelaPatio = { ...REGISTRO, resposta: { pausadoSemEstoque: true } };
+  const peloPatio = cenario({ registro: pelaPatio, item: [200, { ...PAUSADO, sub_status: ["paused_by_seller"] }], saldo: 2 });
+  const { corpo } = await peloPatio.consultar("sincronizar");
+  assert.deepEqual(corpos(peloPatio), [{ available_quantity: 2 }, { status: "active" }]);
+  assert.equal(corpo.aviso, "Quantidade do anúncio ajustada para 2. Anúncio reativado.");
+  assert.equal(peloPatio.gravados[0].resposta.pausadoSemEstoque, false);
+
+  const semEstoque = cenario({ item: [200, { ...PAUSADO, available_quantity: 0, sub_status: ["out_of_stock"] }], saldo: 1 });
+  await semEstoque.consultar("sincronizar");
+  assert.deepEqual(corpos(semEstoque), [{ available_quantity: 1 }, { status: "active" }]);
+
+  // À mão ou por outro motivo continua pausado.
+  for (const caso of [
+    { item: [200, { ...PAUSADO, sub_status: ["paused_by_seller"] }] },
+    { registro: pelaPatio, item: [200, { ...PAUSADO, sub_status: ["picture_download_pending"] }] }
+  ]) {
+    const falso = cenario(caso);
+    await falso.consultar("sincronizar");
+    assert.equal(falso.escritas().length, 0, JSON.stringify(caso));
+  }
+});
+
+test("sincronizar: a pausa por estoque zerado fica marcada; pausar à mão desmarca", async () => {
+  const zerado = cenario({ item: [200, ATIVO], saldo: 0 });
+  await zerado.consultar("sincronizar");
+  assert.equal(zerado.gravados[0].resposta.pausadoSemEstoque, true);
+
+  const marcado = { ...REGISTRO, resposta: { pausadoSemEstoque: true } };
+  for (const [acao, item, esperado] of [["situacao", PAUSADO, true], ["situacao", ATIVO, false], ["pausar", PAUSADO, false]]) {
+    const falso = cenario({ registro: marcado, item: [200, item] });
+    await falso.consultar(acao);
+    assert.equal(falso.gravados[0].resposta.pausadoSemEstoque, esperado, `${acao} ${item.status}`);
+  }
+});
+
+test("sincronizar: não escreve sem necessidade", async () => {
   const casos = [
     { item: [200, ATIVO], saldo: 1 },
-    { item: [200, ATIVO], saldo: 5 },
-    { item: [200, PAUSADO], saldo: 5 },
     { item: [200, PAUSADO], saldo: 0 },
-    { item: [200, { ...ATIVO, status: "closed" }], saldo: 0 }
+    { item: [200, { ...ATIVO, status: "closed" }], saldo: 0 },
+    { item: [200, { ...ATIVO, status: "closed" }], saldo: 5 }
   ];
 
   for (const caso of casos) {
@@ -238,6 +297,7 @@ test("tela: a situação do anúncio considera o estoque da peça", () => {
   const casos = [
     [anuncio("active", 1), 1, "Ativo", "ativos"],
     [anuncio("active", 2), 1, "Conferir quantidade", "conferir"],
+    [anuncio("active", 1), 2, "Conferir quantidade", "conferir"],
     [anuncio("active", 1), 0, "Conferir quantidade", "conferir"],
     [anuncio("paused", 1), 0, "Pausado", "pausados"],
     [anuncio("closed", 0), 0, "Encerrado", "outros"],
@@ -272,7 +332,7 @@ test("tela: reativar só chama o servidor depois da confirmação", async () => 
   assert.equal(chamadas, 2);
 });
 
-test("tela: depois de uma entrada nova, mostra o anúncio com os botões, sem alterar nada", async () => {
+test("tela: depois de uma entrada nova, ajusta o anúncio ao estoque e mostra os botões", async () => {
   const caixa = { hidden: true, innerHTML: "", addEventListener() {}, querySelector: () => null };
   const tela = carregarScript("js/ml-anuncios-comum.js", { elementos: { avisoAnuncio: caixa } });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "ml-sincronizar.js"), "utf8"), tela);
@@ -281,7 +341,7 @@ test("tela: depois de uma entrada nova, mostra o anúncio com os botões, sem al
     async buscarAnuncioDaPeca() { return { peca_id: 7, estado: "publicado", situacao: { status: "paused", quantidade: 1 } }; },
     async listarEntradasEstoque() { return []; },
     calcularSaldoPeca: () => ({ quantidadeDisponivel: 2 }),
-    async chamarFuncao() { chamadas += 1; }
+    async chamarFuncao(nome, pedido) { chamadas += 1; assert.equal(pedido.acao, "sincronizar"); return { situacao: { status: "paused", quantidade: 1 }, aviso: "Recado do ajuste." }; }
   };
   await tela.mlSincronizar.atalhos(7);
 
@@ -289,7 +349,9 @@ test("tela: depois de uma entrada nova, mostra o anúncio com os botões, sem al
   assert.match(caixa.innerHTML, /Pausado/);
   assert.match(caixa.innerHTML, /data-acao="reativar" data-peca="7">/);
   assert.match(caixa.innerHTML, /anuncio\.html\?pecaId=7/);
-  assert.equal(chamadas, 0);
+  assert.equal(chamadas, 1);
+  assert.match(caixa.innerHTML, /data-acao="igualar" data-peca="7">/);
+  assert.match(caixa.innerHTML, /Recado do ajuste/);
 });
 
 const EDITAVEL = { ...ATIVO, price: 500 };

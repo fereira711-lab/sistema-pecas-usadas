@@ -1,17 +1,19 @@
 // Anúncio já publicado: ler a situação, enviar a descrição que faltou, pausar, reativar, acompanhar o estoque
 // e editar o anúncio (preço, descrição e, por ml-editar.mjs, título, fotos, características, venda e envio).
-// Tudo parte de uma ação de uma pessoa: um clique ou o registro de uma venda ("sincronizar").
+// Tudo parte de uma ação de uma pessoa: um clique, uma venda ou uma entrada de estoque ("sincronizar").
 // A leitura não altera nada; cada escrita é uma tentativa, sem repetir. A descrição só sai quando o
-// Mercado Livre confirma que o anúncio está sem ela. "sincronizar" só pausa (estoque zerado) ou reduz a
-// quantidade: nunca aumenta nem reativa. "editar" só muda o que a pessoa alterou, e recusa se o anúncio
-// mudou no Mercado Livre depois da leitura que ela viu. Nunca encerra nem apaga.
+// Mercado Livre confirma que o anúncio está sem ela. "sincronizar" deixa a quantidade igual ao estoque,
+// pausa com estoque zerado e reativa só o que parou por falta de estoque. Se o anúncio já teve venda no
+// Mercado Livre (ainda sem baixa no Pátio), aumentar exige o clique em "igualar". "editar" só muda o que
+// a pessoa alterou, e recusa se o anúncio mudou no Mercado Livre depois da leitura que ela viu.
+// Nunca encerra nem apaga.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 import { linhaDeTentativa, linhasDeMudanca } from "./ml-historico.mjs";
 import { lerCampos, lerSecoes, montarPassos, retratoDosCampos } from "./ml-editar.mjs";
 
 const TEMPO_ENVIO_MS = 30 * 1000;
 const MAX_DESCRICAO = 5000;
-const ACOES = ["situacao", "descricao", "pausar", "reativar", "sincronizar", "editar"];
+const ACOES = ["situacao", "descricao", "pausar", "reativar", "sincronizar", "igualar", "editar"];
 // De qual situação cada ação parte e aonde chega.
 const MUDANCAS = {
   pausar: { de: "active", para: "paused", feito: "Anúncio pausado.", jaEsta: "O anúncio já está pausado.", outra: "Só um anúncio ativo pode ser pausado." },
@@ -179,8 +181,8 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
       if (acao === "reativar" && saldo < 1) return falha(409, "A peça está sem estoque. Nada foi enviado.");
       if (!await contaConfere()) return falha(409, SEM_CONTA);
       const anunciada = item.corpo.available_quantity;
-      // Reativar nunca anuncia mais do que há: ajusta a quantidade antes.
-      const ajustar = acao === "reativar" && !(Number.isInteger(anunciada) && anunciada >= 1 && anunciada <= saldo);
+      // Reativar anuncia o que há no estoque: ajusta a quantidade antes.
+      const ajustar = acao === "reativar" && anunciada !== saldo;
       if (!ajustar || await mudarQuantidade(saldo)) {
         // Repor a quantidade de um anúncio sem estoque pode reativá-lo sozinho.
         if (texto(item.corpo.status) === mudanca.para) aviso = mudanca.feito;
@@ -189,7 +191,18 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
     }
   }
 
-  if (acao === "sincronizar") {
+  // Anúncio que o próprio Pátio pausou por estoque zerado: só esse (ou o sem estoque no Mercado Livre)
+  // volta a vender sozinho. Pausa feita à mão ou por outro motivo continua.
+  const marcado = registro.resposta?.pausadoSemEstoque === true;
+  let pausouSemEstoque = false;
+  let confirmarAumento = false;
+  const parouPorEstoque = corpo => {
+    const detalhes = (Array.isArray(corpo.sub_status) ? corpo.sub_status : []).map(texto).filter(Boolean);
+    const soEstoque = detalhes.every(detalhe => detalhe === "out_of_stock" || (marcado && detalhe === "paused_by_seller"));
+    return soEstoque && (marcado || detalhes.includes("out_of_stock"));
+  };
+
+  if (acao === "sincronizar" || acao === "igualar") {
     const atual = texto(item.corpo.status);
     const anunciada = item.corpo.available_quantity;
     const saldo = await lerSaldo();
@@ -197,18 +210,33 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
 
     if (atual === "closed") {
       // Encerrado não vende: nada a fazer.
+      if (acao === "igualar") aviso = "O anúncio está encerrado. Nada foi enviado.";
     } else if (saldo <= 0) {
       if (atual === "active") {
         if (!await contaConfere()) return falha(409, SEM_CONTA);
-        await mudarSituacao("pausar");
+        pausouSemEstoque = await mudarSituacao("pausar");
       } else if (atual !== "paused") conferirNoSite("Estoque zerado e o anúncio não está ativo nem pausado.");
     } else if (!Number.isInteger(anunciada)) {
       conferirNoSite("Não foi possível ler a quantidade anunciada.");
-    } else if (anunciada > saldo) {
-      if (["active", "paused"].includes(atual)) {
-        if (!await contaConfere()) return falha(409, SEM_CONTA);
-        await mudarQuantidade(saldo);
-      } else conferirNoSite("O anúncio tem mais unidades que o estoque.");
+    } else if (!["active", "paused"].includes(atual)) {
+      if (anunciada !== saldo) conferirNoSite("A quantidade do anúncio é diferente do estoque.");
+    } else if (acao === "sincronizar" && anunciada < saldo && item.corpo.sold_quantity > 0) {
+      // Sem baixa automática das vendas do Mercado Livre, subir sozinho poderia reoferecer o que já saiu.
+      ok = false;
+      confirmarAumento = true;
+      aviso = `A quantidade não foi aumentada (anúncio ${anunciada}, estoque ${saldo}): o anúncio já teve venda no Mercado Livre e o Pátio ainda não dá baixa sozinho. Confira o estoque e use Igualar ao estoque.`;
+    } else {
+      const religar = atual === "paused" && parouPorEstoque(item.corpo);
+      const ajustar = anunciada !== saldo;
+      if ((ajustar || religar) && !await contaConfere()) return falha(409, SEM_CONTA);
+      if ((!ajustar || await mudarQuantidade(saldo)) && religar) {
+        const antes = ajustar ? aviso : "";
+        // Repor a quantidade de um anúncio sem estoque pode reativá-lo sozinho.
+        if (texto(item.corpo.status) === "active") aviso = MUDANCAS.reativar.feito;
+        else await mudarSituacao("reativar");
+        aviso = `${antes} ${aviso}`.trim();
+      }
+      if (acao === "igualar" && !ajustar && !religar) aviso = "O anúncio já está igual ao estoque. Nada foi enviado.";
     }
   }
 
@@ -295,7 +323,9 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
   }
 
   const gravar = { atualizado_em: situacao.lidaEm };
-  if (!historicoFalhou || !base) gravar.resposta = { ...registro.resposta, situacao };
+  const pausadoSemEstoque = situacao.status === "paused" && (pausouSemEstoque || (marcado && acao !== "pausar"));
+  if (!historicoFalhou || !base) gravar.resposta = { ...registro.resposta, situacao, pausadoSemEstoque };
+  else if (pausadoSemEstoque !== marcado) gravar.resposta = { ...registro.resposta, pausadoSemEstoque };
   if (confirmado.preco !== undefined) gravar.preco = confirmado.preco;
   // O que mudou por passo vem da releitura, para a lista mostrar o tipo e a garantia atuais.
   const relido = confirmado.anuncio && item.status === 200;
@@ -315,5 +345,5 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
   await banco.atualizarAnuncio(registro.id, gravar);
 
   const campos = item.status === 200 ? lerCampos(item.corpo) : null;
-  return { status: 200, corpo: { situacao, aviso, ok, mudou, textoDescricao: textoAtual, campos, precoAlterado: confirmado.preco ?? null, historicoFalhou } };
+  return { status: 200, corpo: { situacao, aviso, ok, mudou, textoDescricao: textoAtual, campos, precoAlterado: confirmado.preco ?? null, confirmarAumento, historicoFalhou } };
 }
