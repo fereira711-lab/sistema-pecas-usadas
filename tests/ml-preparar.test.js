@@ -166,6 +166,14 @@ test("veiculos: cópia oferece só outras peças que têm lista", () => {
   assert.equal(pecasComVeiculos(pecas, "1").map(peca => peca.id).join(), "2");
 });
 
+test("veiculos: tabela tem uma linha por versão e ignora ano que não foi lido", () => {
+  const { montarLinhas } = carregarScript("js/ml-veiculos.js").mlVeiculos;
+  const modelo = { id: "3", nome: "Onix", marca: { id: "1", nome: "Chevrolet" } };
+  const anos = new Map([["21", "2021"], ["22", "2022"], ["23", "2023"]]);
+  const linhas = montarLinhas(modelo, { id: "9", nome: "1.0" }, [{ ano: "21", versoes: [{ id: "5", nome: "LT" }, { id: "6", nome: "LTZ" }] }, { ano: "22", versoes: [] }, { ano: "23", versoes: null }], anos);
+  assert.equal(linhas.map(l => `${l.ano.nome}:${l.versao?.nome || "-"}:${l.motor.nome}`).join(), "2021:LT:1.0,2021:LTZ:1.0,2022:-:1.0");
+});
+
 test("veiculos: lista não repete e ano com todas as versões substitui as soltas", () => {
   const { juntar, MAXIMO } = carregarScript("js/ml-veiculos.js").mlVeiculos;
   const item = (ano, versao) => ({ marca: { id: "1" }, modelo: { id: "2" }, ano: { id: ano }, versao: versao ? { id: versao } : null, motor: null });

@@ -1,0 +1,64 @@
+/* Filtros e resultado do seletor de veículos (tela de anunciar). */
+.filtros-veiculo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.filtro {
+  position: relative;
+}
+
+.filtro > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.filtro > summary::-webkit-details-marker {
+  display: none;
+}
+
+.filtro__painel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  width: 260px;
+  margin-top: var(--space-1);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-menu);
+}
+
+.filtro__lista {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.filtro__lista label,
+.filtro__todas {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1-5) 0;
+}
+
+.filtro__todas {
+  margin-top: var(--space-2);
+  border-bottom: 1px solid var(--divider);
+}
+
+.veiculos-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.veiculos-resultado {
+  max-height: 360px;
+  overflow: auto;
+}

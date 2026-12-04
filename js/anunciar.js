@@ -177,6 +177,7 @@
 
   function mostrarAnuncio() {
     mostrarSituacao();
+    window.mlEnvioVeiculos.mostrar(anuncio?.estado === "publicado");
     if (!anuncio) return;
     el("resultadoPublicacao").innerHTML = anuncio.estado === "publicado"
       ? `<p><span class="pill pill--success">Publicado</span> ${escaparHtml(anuncio.item_id)}${/^https:\/\//.test(anuncio.link || "") ? ` · <a href="${escaparHtml(anuncio.link)}" target="_blank" rel="noopener">Ver no Mercado Livre</a>` : ""}</p>`
@@ -534,7 +535,9 @@
   el("camposEmbalagem").addEventListener("input", conferir);
   el("camposEmbalagem").addEventListener("change", salvarEmbalagem);
   el("botaoSalvarFicha").addEventListener("click", clicarSalvarFicha);
+  window.mlEnvioVeiculos.iniciar(() => peca.id, salvarFicha);
   window.mlVeiculos.aoMudar(async () => {
+    window.mlEnvioVeiculos.invalidar();
     const salvou = await salvarFicha();
     avisar(salvou ? "Veículos salvos na ficha." : "Não foi possível salvar os veículos. Use Salvar ficha.", salvou ? "success" : "");
   });

@@ -1,0 +1,87 @@
+// Envio de veículos compatíveis (supabase/functions/_shared/ml-compatibilidade.mjs), sem rede e sem banco.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { carregarScript } = require("./helpers/carregar-script");
+
+const carregar = () => import(pathToFileURL(path.join(__dirname, "..", "supabase", "functions", "_shared", "ml-compatibilidade.mjs")));
+
+const ENV = { SUPABASE_URL: "https://projeto.exemplo", ML_CLIENT_ID: "app", ML_CLIENT_SECRET: "segredo" };
+const VEICULO = { marca: { id: "1" }, modelo: { id: "2" }, ano: { id: "3" }, versao: { id: "4" }, motor: null };
+const ITEM = { seller_id: 3683311088, user_product_id: "MLBU77", category_id: "MLB47127", domain_id: "MLB-VEHICLE_CYLINDER_HEADS", tags: ["incomplete_compatibilities"] };
+
+function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos = null, reserva = true, dono = { id: 3683311088, tags: ["test_user"] } } = {}) {
+  const chamadas = [];
+  const gravados = [];
+  const banco = {
+    async lerConexao() { return { ml_user_id: "3683311088", situacao: "conectada", access_token: "acesso", expira_em: null }; },
+    async lerEnvioDeVeiculos() { return { id: 3, estado: "publicado", item_id: "MLB999", resposta: { anuncio: {} }, veiculos }; },
+    async lerVeiculosDaPeca() { return { veiculos: [VEICULO], observacaoVeiculos: "motor 1.4" }; },
+    async reservarEnvioDeVeiculos(id, registro) { gravados.push(["reserva", registro]); return reserva; },
+    async atualizarAnuncio(id, mudanca) { gravados.push(["grava", mudanca]); }
+  };
+  const buscar = async (url, opcoes) => {
+    const caminho = new URL(url).pathname;
+    chamadas.push({ caminho, metodo: opcoes.method, corpo: opcoes.body && JSON.parse(opcoes.body) });
+    let resposta = [200, ITEM];
+    if (caminho === "/users/me") resposta = [200, dono];
+    else if (caminho.startsWith("/user-products/")) resposta = opcoes.method === "GET" ? [200, { products: [{ total: 4 }, {}] }] : envio;
+    else if (caminho.startsWith("/catalog_compatibilities/")) resposta = [200, { values: [] }];
+    if (resposta[0] === null) throw new Error("sem resposta");
+    return { status: resposta[0], json: async () => resposta[1] };
+  };
+  const pedir = async (acao, conferido) => (await carregar()).tratarCompatibilidade({ env: ENV, banco, buscar, pedido: { pecaId: 7, acao, conferido } });
+  const escritas = () => chamadas.filter(chamada => chamada.metodo !== "GET");
+  return { chamadas, gravados, escritas, pedir };
+}
+
+test("compatibilidade: conferir só lê, conta o que está no anúncio e guarda as opções de posição", async () => {
+  const falso = cenario();
+  const { corpo } = await falso.pedir("conferir");
+
+  assert.equal(falso.escritas().length, 0);
+  assert.equal(corpo.pendentes, 1);
+  assert.deepEqual(corpo.anuncio, { total: 5, incompleto: true, sugestoes: false });
+  assert.equal(falso.gravados[0][1].resposta.posicoes.dominio, "MLB-VEHICLE_CYLINDER_HEADS");
+});
+
+test("compatibilidade: grava antes de enviar, manda o corpo exato e marca o que foi", async () => {
+  const falso = cenario();
+  const { corpo } = await falso.pedir("enviar", 1);
+
+  assert.equal(corpo.envio, "criado");
+  assert.equal(corpo.criados, 5);
+  assert.equal(falso.gravados[0][0], "reserva");
+  assert.deepEqual(falso.escritas(), [{
+    caminho: "/user-products/MLBU77/compatibilities", metodo: "POST",
+    corpo: { domain_id: "MLB-CARS_AND_VANS", category_id: "MLB47127", products_families: [{ domain_id: "MLB-CARS_AND_VANS", attributes: [{ id: "BRAND", value_id: "1" }, { id: "MODEL", value_id: "2" }, { id: "VEHICLE_YEAR", value_id: "3" }, { id: "SHORT_VERSION", value_id: "4" }], note: "motor 1.4" }] }
+  }]);
+  assert.deepEqual(falso.gravados[1][1].veiculos.enviados, ["1-2-3-4-"]);
+});
+
+test("compatibilidade: recusa libera, falta de resposta trava e nada é marcado como enviado", async () => {
+  for (const [envio, estado] of [[[400, { message: "inválido" }], "recusado"], [[500, null], "sem_resposta"], [[null, null], "sem_resposta"]]) {
+    const falso = cenario({ envio });
+    const { corpo } = await falso.pedir("enviar", 1);
+    assert.equal(corpo.envio, estado);
+    assert.deepEqual(falso.gravados.at(-1)[1].veiculos.enviados, []);
+    assert.equal(falso.escritas().length, 1);
+  }
+});
+
+test("compatibilidade: não envia sem reserva, com lista diferente, já enviada ou em outra conta", async () => {
+  const casos = [[{ reserva: false }, 1], [{}, 2], [{ veiculos: { estado: "criado", enviados: ["1-2-3-4-"] } }, 0], [{ dono: { id: 1, tags: [] } }, 1]];
+  for (const [opcoes, conferido] of casos) {
+    const falso = cenario(opcoes);
+    const { status } = await falso.pedir("enviar", conferido);
+    assert.equal(status, 409);
+    assert.equal(falso.escritas().length, 0);
+  }
+});
+
+test("compatibilidade: tela e servidor identificam o veículo do mesmo jeito", async () => {
+  const { chaveDoVeiculo } = await carregar();
+  const { chave } = carregarScript("js/ml-veiculos.js").mlVeiculos;
+  assert.equal(chaveDoVeiculo(VEICULO), chave(VEICULO));
+});

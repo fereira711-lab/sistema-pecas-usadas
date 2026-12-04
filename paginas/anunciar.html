@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/base.css?v=16">
+  <link rel="stylesheet" href="../css/ml-veiculos.css?v=1">
 </head>
 <body data-auth="protected" class="auth-checking ui-v2">
   <main class="page">
@@ -92,7 +93,7 @@
 
       <section class="card" aria-labelledby="tituloVeiculos">
         <h2 class="card__title" id="tituloVeiculos">Veículos compatíveis</h2>
-        <p class="card__subtitle">Ficam salvos na ficha. Ainda não são enviados ao Mercado Livre.</p>
+        <p class="card__subtitle">Ficam salvos na ficha. O envio é feito depois de publicar, no botão abaixo da lista.</p>
         <p>
           <button type="button" id="botaoVeiculos" class="btn btn--secondary">Escolher veículos</button>
           <button type="button" id="botaoCopiarVeiculos" class="btn btn--secondary">Copiar de outra peça</button>
@@ -103,35 +104,25 @@
           <p><button type="button" id="botaoAplicarCopia" class="btn btn--secondary">Copiar lista</button></p>
         </div>
         <div id="escolhaVeiculo" hidden>
-          <div class="field-grid field-grid--3">
-            <div class="field">
-              <label class="field__label" for="veiculoMarca">Marca</label>
-              <select id="veiculoMarca" class="select"></select>
-            </div>
-            <div class="field">
-              <label class="field__label" for="veiculoModelo">Modelo</label>
-              <select id="veiculoModelo" class="select" disabled></select>
-            </div>
-            <div class="field">
-              <label class="field__label" for="veiculoMotor">Motor (opcional)</label>
-              <select id="veiculoMotor" class="select" disabled></select>
+          <div class="filtros-veiculo" id="filtrosVeiculo"></div>
+          <p>
+            <button type="button" id="botaoBuscarVeiculos" class="btn btn--primary">Buscar veículos</button>
+            <button type="button" id="botaoLimparVeiculos" class="btn btn--secondary">Limpar</button>
+          </p>
+          <div id="resultadoVeiculos" hidden>
+            <p class="veiculos-barra">
+              <label><input type="checkbox" id="todosResultados"> Selecionar todos</label>
+              <span id="contagemResultados"></span>
+              <button type="button" id="botaoVerSelecao" class="btn btn--secondary" aria-pressed="false">Ver seleção</button>
+              <button type="button" id="botaoAdicionarSelecionados" class="btn btn--secondary">Adicionar selecionados</button>
+            </p>
+            <div class="veiculos-resultado">
+              <table class="data-table data-table--responsive">
+                <thead><tr><th></th><th>Marca</th><th>Modelo</th><th>Ano</th><th>Versão</th><th>Motor</th></tr></thead>
+                <tbody id="linhasResultado"></tbody>
+              </table>
             </div>
           </div>
-          <fieldset id="blocoAnos" hidden>
-            <legend class="field__label">Anos</legend>
-            <label><input type="checkbox" id="todosAnos"> Selecionar todos</label>
-            <div class="field-grid field-grid--3" id="listaAnos"></div>
-            <p>
-              <button type="button" id="botaoVersoes" class="btn btn--secondary">Ver versões</button>
-              <button type="button" id="botaoAdicionarAnos" class="btn btn--secondary">Adicionar anos com todas as versões</button>
-            </p>
-          </fieldset>
-          <fieldset id="blocoVersoes" hidden>
-            <legend class="field__label">Versões</legend>
-            <label><input type="checkbox" id="todasVersoes"> Selecionar todas</label>
-            <div class="field-grid field-grid--3" id="listaVersoes"></div>
-            <p><button type="button" id="botaoAdicionarVersoes" class="btn btn--secondary">Adicionar selecionados</button></p>
-          </fieldset>
         </div>
         <p id="avisoVeiculos" role="status"></p>
         <p id="resumoVeiculos"></p>
@@ -144,6 +135,13 @@
         <div class="field">
           <label class="field__label" for="observacaoVeiculos">Observação sobre a compatibilidade (opcional)</label>
           <textarea id="observacaoVeiculos" class="input" rows="2" maxlength="500"></textarea>
+        </div>
+        <div id="envioVeiculos" hidden>
+          <p>
+            <button type="button" id="botaoConferirVeiculos" class="btn btn--secondary">Conferir no anúncio</button>
+            <button type="button" id="botaoEnviarVeiculos" class="btn btn--primary" disabled>Enviar veículos ao anúncio</button>
+          </p>
+          <div id="resultadoEnvioVeiculos" role="status"></div>
         </div>
       </section>
 
@@ -206,8 +204,9 @@
   <script src="../js/moeda-utils.js?v=2"></script>
   <script src="../js/supabase-service.js?v=41"></script>
   <script src="../js/ml-anuncio-regras.js?v=5"></script>
-  <script src="../js/ml-veiculos.js?v=1"></script>
-  <script src="../js/anunciar.js?v=8"></script>
+  <script src="../js/ml-veiculos.js?v=2"></script>
+  <script src="../js/ml-envio-veiculos.js?v=1"></script>
+  <script src="../js/anunciar.js?v=9"></script>
   <script src="../js/sidebar.js?v=16"></script>
 </body>
 </html>

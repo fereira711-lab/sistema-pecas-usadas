@@ -75,6 +75,26 @@ export const banco = {
       .in("estado", ["enviando", "publicado", "sem_resposta"])
       .maybeSingle());
   },
+  async lerEnvioDeVeiculos(pecaId: number) {
+    return conferir(await cliente.from("ml_anuncios")
+      .select("id, estado, item_id, resposta, veiculos")
+      .eq("peca_id", pecaId)
+      .in("estado", ["enviando", "publicado", "sem_resposta"])
+      .maybeSingle());
+  },
+  async lerVeiculosDaPeca(pecaId: number) {
+    const peca = conferir(await cliente.from("pecas").select("ml_ficha").eq("id", pecaId).maybeSingle());
+    return peca?.ml_ficha ?? null;
+  },
+  // Um envio por vez: só reserva se não há envio em andamento ou sem confirmação.
+  async reservarEnvioDeVeiculos(id: number, registro: Record<string, unknown>) {
+    const linhas = conferir(await cliente.from("ml_anuncios")
+      .update({ veiculos: registro })
+      .eq("id", id)
+      .or("veiculos->>estado.is.null,veiculos->>estado.in.(criado,recusado)")
+      .select("id"));
+    return (linhas ?? []).length === 1;
+  },
   // null = já existe um envio ativo desta peça (índice único).
   async reservarAnuncio(registro: Record<string, unknown>) {
     const resultado = await cliente.from("ml_anuncios").insert(registro).select("id").single();
