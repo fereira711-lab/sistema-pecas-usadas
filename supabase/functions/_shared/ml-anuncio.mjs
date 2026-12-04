@@ -4,7 +4,7 @@
 // A leitura não altera nada; cada escrita é uma tentativa, sem repetir. A descrição só sai quando o
 // Mercado Livre confirma que o anúncio está sem ela. "sincronizar" deixa a quantidade igual ao estoque,
 // pausa com estoque zerado e reativa só o que parou por falta de estoque. Se o anúncio já teve venda no
-// Mercado Livre (ainda sem baixa no Pátio), aumentar exige o clique em "igualar". "editar" só muda o que
+// Mercado Livre sem baixa no Pátio, aumentar exige o clique em "igualar". "editar" só muda o que
 // a pessoa alterou, e recusa se o anúncio mudou no Mercado Livre depois da leitura que ela viu.
 // Nunca encerra nem apaga.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
@@ -220,11 +220,12 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
       conferirNoSite("Não foi possível ler a quantidade anunciada.");
     } else if (!["active", "paused"].includes(atual)) {
       if (anunciada !== saldo) conferirNoSite("A quantidade do anúncio é diferente do estoque.");
-    } else if (acao === "sincronizar" && anunciada < saldo && item.corpo.sold_quantity > 0) {
-      // Sem baixa automática das vendas do Mercado Livre, subir sozinho poderia reoferecer o que já saiu.
+    } else if (acao === "sincronizar" && anunciada < saldo && item.corpo.sold_quantity > 0
+      && item.corpo.sold_quantity > await banco.unidadesComPedido(registro.item_id)) {
+      // Venda sem baixa no Pátio: subir sozinho poderia reoferecer o que já saiu.
       ok = false;
       confirmarAumento = true;
-      aviso = `A quantidade não foi aumentada (anúncio ${anunciada}, estoque ${saldo}): o anúncio já teve venda no Mercado Livre e o Pátio ainda não dá baixa sozinho. Confira o estoque e use Igualar ao estoque.`;
+      aviso = `A quantidade não foi aumentada (anúncio ${anunciada}, estoque ${saldo}): há venda no Mercado Livre sem baixa no Pátio. Confira o estoque e use Igualar ao estoque.`;
     } else {
       const religar = atual === "paused" && parouPorEstoque(item.corpo);
       const ajustar = anunciada !== saldo;

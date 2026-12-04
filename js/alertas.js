@@ -17,6 +17,7 @@ const ICONES_ALERTA = {
   "preco-abaixo-custo": "ri-price-tag-3-line",
   "peca-parada": "ri-time-line",
   "origem-a-distribuir": "ri-stack-line",
+  "pedido-mercado-livre": "ri-arrow-go-back-line",
   "venda-mercado-livre": "ri-shopping-bag-line",
   "anuncio-mudou": "ri-history-line"
 };
@@ -209,6 +210,21 @@ function descreverGrupo(grupo, dados) {
           }))
       };
     }
+    case "pedido-mercado-livre":
+      return {
+        nome: ["pedido", "pedidos"],
+        complemento: "do Mercado Livre para decidir",
+        resumo: "Cancelamento ou venda sem estoque para dar baixa",
+        colunas: [["Pedido"], ["Peça"], ["O que houve"]],
+        linhas: itens.map(item => ({
+          celulas: [
+            celula(item.pedido_id, "mono cell-nowrap"),
+            criarCelulaPeca(pecaPorId.get(Number(item.peca_id))),
+            celula(item.situacao === "cancelado" ? `Cancelado (${item.quantidade} un.)` : `Pago sem estoque (${item.quantidade} un.)`)
+          ],
+          acao: { texto: "Decidir", href: `anuncio.html?pecaId=${encodeURIComponent(item.peca_id)}` }
+        }))
+      };
     case "venda-mercado-livre":
     case "anuncio-mudou": {
       const venda = grupo.tipo === "venda-mercado-livre";
@@ -216,7 +232,7 @@ function descreverGrupo(grupo, dados) {
       return {
         nome: venda ? ["venda", "vendas"] : ["anúncio", "anúncios"],
         complemento: venda ? "no Mercado Livre para conferir" : "com mudança fora do Pátio",
-        resumo: venda ? "A baixa no estoque ainda é feita à mão no Pátio" : "Alterações feitas no Mercado Livre",
+        resumo: venda ? "Vendas e cancelamentos recebidos" : "Alterações feitas no Mercado Livre",
         colunas: [["Quando"], ["Peça"], ["Anúncio"], [venda ? "Pedido" : "O que mudou"]],
         linhas: itens.map(item => {
           const ultima = item.linhas[0];
@@ -384,9 +400,12 @@ async function carregarDados() {
     // Sem o histórico dos anúncios, os outros alertas continuam.
     const novidadesAnuncios = await Promise.resolve(window.supabaseService.listarNovidadesAnuncios?.())
       .catch(erro => console.error("Erro ao carregar as novidades dos anúncios:", erro));
+    const pedidosPendentes = await Promise.resolve(window.supabaseService.listarPedidosPendentes?.())
+      .catch(erro => console.error("Erro ao carregar os pedidos do Mercado Livre:", erro));
 
     return {
       novidadesAnuncios: novidadesAnuncios || [],
+      pedidosPendentes: pedidosPendentes || [],
       origens: origens || [],
       pecas: pecas || [],
       vendas: vendas || [],

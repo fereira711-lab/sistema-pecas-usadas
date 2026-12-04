@@ -13,7 +13,7 @@ const ENV = { SUPABASE_URL: "https://projeto.exemplo", ML_CLIENT_ID: "app", ML_C
 const REGISTRO = { id: 3, estado: "publicado", item_id: "MLB999", enviado: { descricao: "Anúncio de teste." }, resposta: { anuncio: { id: "MLB999" } } };
 const ITEM = { seller_id: 3683311088, status: "paused", sub_status: ["picture_download_pending"], pictures: [{ id: "a" }] };
 
-function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}], envio = [201, {}], dono = { id: 3683311088, tags: ["test_user"] }, saldo = 1, depois = null, mudanca = [200, {}], automacao = [404, {}], historicoQuebrado = false } = {}) {
+function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}], envio = [201, {}], dono = { id: 3683311088, tags: ["test_user"] }, saldo = 1, depois = null, mudanca = [200, {}], automacao = [404, {}], historicoQuebrado = false, comPedido = 0 } = {}) {
   const historico = [];
   let atual = item[1];
   let descricaoAtual = descricao;
@@ -24,7 +24,8 @@ function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}
     async lerAnuncioAtivo() { return registro; },
     async atualizarAnuncio(id, mudanca) { gravados.push({ id, ...mudanca }); },
     async registrarHistorico(linhas, sobrepor) { if (historicoQuebrado) throw new Error("sem banco"); historico.push(...linhas.map(linha => ({ ...linha, sobrepor }))); },
-    async lerPecaParaAnuncio() { return { saldo }; }
+    async lerPecaParaAnuncio() { return { saldo }; },
+    async unidadesComPedido() { return comPedido; }
   };
   const buscar = async (url, opcoes) => {
     const caminho = new URL(url).pathname;
@@ -470,14 +471,16 @@ test("histórico: dúvida não vira mudança e falha ao gravar mantém a leitura
   assert.equal(quebrado.gravados[0].resposta, undefined);
 });
 
-test("aviso: só o do aplicativo e da conta é gravado, e venda não guarda comprador nem altera nada", async () => {
+test("aviso: só o do aplicativo e da conta é gravado; venda pede a baixa, sem comprador e sem alterar o anúncio", async () => {
   const modulo = await import(pathToFileURL(path.join(__dirname, "..", "supabase", "functions", "_shared", "ml-notificacao.mjs")));
   const falso = cenario({ registro: COM_LEITURA, item: [200, NO_ML] });
   const avisos = [];
   const marcas = [];
+  const registrados = [];
   Object.assign(falso.banco, {
     async guardarAviso(linha) { avisos.push(linha); return { id: 1, tentativas: 0, ...linha }; },
     async marcarAviso(id, mudanca) { marcas.push(mudanca); },
+    async registrarPedido(dados) { registrados.push(dados); },
     async lerAnuncioPorItem(itemId) { return itemId === "MLB999" ? { id: 3, peca_id: 7, item_id: "MLB999" } : null; }
   });
   const pedido = { id: 55, status: "paid", date_closed: "2026-12-04T11:30:00.000Z", seller: { id: 3683311088 }, buyer: { nickname: "FULANO" }, order_items: [{ item: { id: "MLB999" }, quantity: 1, unit_price: 120 }] };
@@ -496,4 +499,49 @@ test("aviso: só o do aplicativo e da conta é gravado, e venda não guarda comp
   assert.doesNotMatch(JSON.stringify(falso.historico), /FULANO/);
   assert.equal(falso.escritas().length, 0);
   assert.ok(marcas.at(-1).processado_em);
+  assert.deepEqual(registrados, [{ p_pedido_id: "55", p_item_id: "MLB999", p_anuncio_id: 3, p_peca_id: 7, p_quantidade: 1, p_valor_unitario: 120,
+    p_status: "paid", p_criado_no_ml: null, p_data_venda: "2026-12-04" }]);
+
+  // Duas linhas do mesmo anúncio no pedido viram uma baixa só; pedido ainda não pago não baixa.
+  registrados.length = 0;
+  pedido.order_items.push({ item: { id: "MLB999" }, quantity: 2, unit_price: 90 });
+  await modulo.processarAviso(contexto, aviso);
+  assert.deepEqual([registrados.length, registrados[0].p_quantidade, registrados[0].p_valor_unitario], [1, 3, 100]);
+  registrados.length = 0;
+  pedido.status = "payment_required";
+  await modulo.processarAviso(contexto, aviso);
+  assert.equal(registrados.length, 0);
+});
+
+test("aumento: venda já tratada no Pátio não trava mais a quantidade", async () => {
+  const falso = cenario({ registro: COM_LEITURA, item: [200, { ...NO_ML, status: "active", sub_status: [], available_quantity: 1, sold_quantity: 2 }], saldo: 3, comPedido: 2 });
+  const { corpo } = await falso.consultar("sincronizar");
+  assert.equal(corpo.confirmarAumento, false);
+  assert.deepEqual(falso.escritas().map(chamada => chamada.corpo), [{ available_quantity: 3 }]);
+});
+
+test("pedido: a decisão grava no banco e o mesmo clique iguala o anúncio", async () => {
+  const { decidirPedido } = await import(pathToFileURL(path.join(__dirname, "..", "supabase", "functions", "_shared", "ml-pedidos.mjs")));
+  const falso = cenario({ registro: COM_LEITURA, item: [200, { ...NO_ML, status: "active", sub_status: [], available_quantity: 1, sold_quantity: 1 }], saldo: 2 });
+  const decisoes = [];
+  let recusa = null;
+  falso.banco.decidirPedido = async dados => { decisoes.push(dados); return recusa; };
+  const decidir = pedido => decidirPedido({ env: ENV, banco: falso.banco, buscar: falso.buscar, pedido, usuarioId: "u" });
+
+  assert.equal((await decidir({ pecaId: 7, acao: "apagar", pedido: 1 })).status, 400);
+  assert.equal(decisoes.length, 0);
+
+  const feito = await decidir({ pecaId: 7, acao: "devolver", pedido: 4 });
+  assert.deepEqual(decisoes[0], { p_id: 4, p_peca_id: 7, p_decisao: "devolver", p_usuario: "u" });
+  assert.match(feito.corpo.aviso, /^Unidades devolvidas ao estoque\. /);
+  assert.deepEqual(falso.escritas().map(chamada => chamada.corpo), [{ available_quantity: 2 }]);
+
+  recusa = "Este pedido ja foi resolvido. Atualize a pagina.";
+  const repetido = await decidir({ pecaId: 7, acao: "devolver", pedido: 4 });
+  assert.deepEqual([repetido.status, repetido.corpo.erro], [409, recusa]);
+  assert.equal(falso.escritas().length, 1);
+
+  recusa = null;
+  await decidir({ pecaId: 7, acao: "dispensar", pedido: 5 });
+  assert.equal(falso.escritas().length, 1);
 });

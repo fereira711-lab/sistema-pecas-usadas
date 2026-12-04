@@ -299,6 +299,15 @@
     }
   }
 
+  // Decidido um pedido, o estoque e o anúncio na tela precisam ser os de agora.
+  async function depoisDoPedido(resposta) {
+    const entradas = await window.supabaseService.listarEntradasEstoque();
+    saldo = window.supabaseService.calcularSaldoPeca(peca, entradas || []).quantidadeDisponivel;
+    if (resposta.situacao) anuncio.situacao = resposta.situacao;
+    mostrar();
+    carregarHistorico();
+  }
+
   // Recado deixado pela postagem logo depois de publicar.
   function mostrarRecado() {
     const recado = JSON.parse(window.sessionStorage.getItem("ml:recadoAnuncio") || "null");
@@ -336,6 +345,7 @@
       contarVeiculos();
       el("conteudoAnuncio").hidden = false;
       mostrar();
+      window.mlPedidos?.mostrar(peca.id, depoisDoPedido);
       // Vindo de um alerta, a tela já abre no histórico.
       if (new URLSearchParams(window.location.search).get("aba") === "historico") el("abasAnuncio").querySelector('[data-aba="historico"]').click();
       else carregarHistorico();

@@ -95,6 +95,22 @@ export const banco = {
   async registrarHistorico(linhas: Record<string, unknown>[], sobrepor = false) {
     conferir(await cliente.from("ml_anuncio_historico").upsert(linhas, { onConflict: "chave", ignoreDuplicates: !sobrepor }));
   },
+  async registrarPedido(dados: Record<string, unknown>) {
+    conferir(await cliente.rpc("ml_registrar_pedido", dados));
+  },
+  // null = feito. As recusas da própria função (já resolvido, venda sumida) voltam como texto.
+  async decidirPedido(dados: Record<string, unknown>) {
+    const resultado = await cliente.rpc("ml_decidir_pedido", dados);
+    const erro = resultado.error as { code?: string; message?: string } | null;
+    if (erro?.code === "P0001") return erro.message ?? "Não foi possível resolver o pedido.";
+    conferir(resultado);
+    return null;
+  },
+  // Unidades vendidas no anúncio que o Pátio já tratou (a "sem_estoque" ainda não foi baixada).
+  async unidadesComPedido(itemId: string) {
+    const linhas = conferir(await cliente.from("ml_pedidos").select("quantidade").eq("item_id", itemId).neq("situacao", "sem_estoque")) ?? [];
+    return linhas.reduce((total, linha) => total + Number(linha.quantidade), 0);
+  },
   // null = aviso repetido.
   async guardarAviso(registro: Record<string, unknown>) {
     const resultado = await cliente.from("ml_notificacoes").insert(registro).select("*").single();

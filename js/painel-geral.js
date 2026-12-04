@@ -266,6 +266,7 @@ const ICONES_ATENCAO = {
   "preco-abaixo-custo": "ri-price-tag-3-line",
   "peca-parada": "ri-time-line",
   "origem-a-distribuir": "ri-stack-line",
+  "pedido-mercado-livre": "ri-arrow-go-back-line",
   "venda-mercado-livre": "ri-shopping-bag-line",
   "anuncio-mudou": "ri-history-line"
 };
@@ -344,6 +345,13 @@ function descreverGrupoAtencao(grupo, dados) {
         href: quantidade === 1 ? `paginas/detalhes-origem.html?origemId=${encodeURIComponent(primeiro.origem.id)}` : "paginas/listar-origens.html"
       };
     }
+    case "pedido-mercado-livre":
+      return {
+        titulo: `${plural(quantidade, "pedido", "pedidos")} do Mercado Livre para decidir`,
+        detalhe: quantidade === 1 ? nomePeca(pecaPorId(itens[0].peca_id)) : "Cancelamento ou venda sem estoque",
+        acao: "Decidir",
+        href: quantidade === 1 ? `paginas/anuncio.html?pecaId=${encodeURIComponent(itens[0].peca_id)}` : `paginas/alertas.html#${grupo.tipo}`
+      };
     case "venda-mercado-livre":
     case "anuncio-mudou": {
       const venda = grupo.tipo === "venda-mercado-livre";
@@ -354,7 +362,7 @@ function descreverGrupoAtencao(grupo, dados) {
           : `${plural(quantidade, "anúncio", "anúncios")} com mudança fora do Pátio`,
         detalhe: quantidade === 1
           ? nomePeca(pecaPorId(primeiro.pecaId))
-          : venda ? "A baixa no estoque ainda é feita à mão" : "Alterações feitas no Mercado Livre",
+          : venda ? "Vendas e cancelamentos recebidos" : "Alterações feitas no Mercado Livre",
         acao: "Ver histórico",
         href: quantidade === 1 ? `paginas/anuncio.html?pecaId=${encodeURIComponent(primeiro.pecaId)}&aba=historico` : `paginas/alertas.html#${grupo.tipo}`
       };
@@ -491,11 +499,14 @@ async function carregarDadosPainel() {
     // Sem o histórico dos anúncios, o Painel continua.
     const novidadesAnuncios = await Promise.resolve(window.supabaseService.listarNovidadesAnuncios?.())
       .catch(erro => console.error("Erro ao carregar as novidades dos anúncios:", erro));
+    const pedidosPendentes = await Promise.resolve(window.supabaseService.listarPedidosPendentes?.())
+      .catch(erro => console.error("Erro ao carregar os pedidos do Mercado Livre:", erro));
 
     mensagemPainel.textContent = "";
 
     return {
       novidadesAnuncios: novidadesAnuncios || [],
+      pedidosPendentes: pedidosPendentes || [],
       origens: origens || [],
       pecas: pecas || [],
       vendas: vendas || [],

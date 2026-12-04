@@ -220,9 +220,12 @@
 
       const novidadesAnuncios = await Promise.resolve(servico.listarNovidadesAnuncios?.())
         .catch(erro => console.error("Erro ao carregar as novidades dos anúncios:", erro));
+      const pedidosPendentes = await Promise.resolve(servico.listarPedidosPendentes?.())
+        .catch(erro => console.error("Erro ao carregar os pedidos do Mercado Livre:", erro));
 
       guardarContador(window.alertasRegras.contarGruposDeAtencao({
         novidadesAnuncios: novidadesAnuncios || [],
+        pedidosPendentes: pedidosPendentes || [],
         origens: origens || [],
         pecas: pecas || [],
         vendas: vendas || [],

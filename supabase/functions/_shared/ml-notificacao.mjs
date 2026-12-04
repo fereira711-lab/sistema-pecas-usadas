@@ -1,5 +1,6 @@
 // Avisos do Mercado Livre: gravar na chegada, processar depois e recuperar o que se perdeu.
-// Só lê o Mercado Livre e grava histórico: nada aqui altera anúncio, estoque ou venda.
+// Nada aqui altera o anúncio. Pedido pago dá baixa no estoque; pedido cancelado só avisa, e quem
+// decide se as unidades voltam é uma pessoa (ml-pedidos.mjs).
 // O endereço é público, então nada do aviso é aceito como verdade: o recurso é lido com a nossa autorização.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 import { consultarAnuncio } from "./ml-anuncio.mjs";
@@ -70,8 +71,26 @@ async function tratar(contexto, aviso) {
     await banco.registrarHistorico([await linhaDeVenda({ registro, pedido, item: linha, agora })]);
     vendidos.push(registro);
   }
+  await acompanharEstoque(banco, pedido, vendidos);
   // A venda muda quantidade e situação do anúncio.
   for (const registro of vendidos) await relerAnuncio(contexto, registro.peca_id);
+}
+
+// Um registro por anúncio no pedido; o banco garante que a baixa acontece uma vez só.
+async function acompanharEstoque(banco, pedido, vendidos) {
+  if (!["paid", "cancelled"].includes(pedido.status)) return;
+  for (const registro of new Map(vendidos.map(linha => [linha.item_id, linha])).values()) {
+    const linhas = pedido.order_items.filter(linha => String(linha.item?.id) === registro.item_id);
+    const quantidade = linhas.reduce((total, linha) => total + (Number(linha.quantity) || 0), 0);
+    const valor = linhas.reduce((total, linha) => total + (Number(linha.quantity) || 0) * (Number(linha.unit_price) || 0), 0);
+    if (quantidade <= 0) continue;
+    await banco.registrarPedido({
+      p_pedido_id: String(pedido.id), p_item_id: registro.item_id, p_anuncio_id: registro.id, p_peca_id: registro.peca_id,
+      p_quantidade: quantidade, p_valor_unitario: Math.round(valor / quantidade * 100) / 100, p_status: pedido.status,
+      p_criado_no_ml: pedido.date_created || null,
+      p_data_venda: String(pedido.date_closed || pedido.date_created || "").slice(0, 10) || null
+    });
+  }
 }
 
 export async function processarAviso(contexto, aviso) {

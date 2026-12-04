@@ -1445,6 +1445,10 @@ async function iniciarDetalhes() {
 
     renderizarTela();
     renderizarOpcoesOrigensEntradaProduto();
+    window.mlPedidos?.mostrar(contextoProduto.produto.id, async () => {
+      contextoProduto = await recarregarContextoProduto(pecaId) || contextoProduto;
+      renderizarTela();
+    });
     if (deveAbrirEdicaoProduto()) {
       abrirFormularioEdicaoProduto();
     }

@@ -193,7 +193,12 @@
         gravidade: "danger",
         itens: distribuicao.filter(item => item.diferenca < -TOLERANCIA)
       },
-      // A baixa ainda é manual: venda no Mercado Livre pede atenção.
+      // Cancelado (decidir o estoque) ou pago sem estoque para dar baixa.
+      {
+        tipo: "pedido-mercado-livre",
+        gravidade: "warning",
+        itens: dados.pedidosPendentes || []
+      },
       {
         tipo: "venda-mercado-livre",
         gravidade: "warning",

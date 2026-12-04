@@ -105,8 +105,22 @@
       }
     }
     botao.disabled = false;
+    await carregarPedidos();
     await carregarNovidades();
     avisar(falhas ? `${falhas} de ${publicados.length} não foram atualizados. Eles mostram a última leitura.` : "Anúncios atualizados.", falhas ? "" : "success");
+  }
+
+  // Cancelamento ou venda sem estoque esperando decisão. Sem isso a lista continua funcionando.
+  async function carregarPedidos() {
+    try {
+      const pedidos = await window.supabaseService.listarPedidosPendentes?.();
+      linhas.forEach(linha => {
+        linha.anuncio.pedidos = (pedidos || []).filter(item => Number(item.peca_id) === Number(linha.anuncio.peca_id));
+      });
+      desenhar();
+    } catch (erro) {
+      console.error("Erro ao carregar os pedidos do Mercado Livre:", erro);
+    }
   }
 
   // Sem o histórico a lista continua funcionando.
@@ -132,6 +146,7 @@
       linhas = montarLinhas(anuncios || [], pecas || [], entradas || []);
       desenhar();
       el("botaoAtualizarTodos").hidden = !linhas.some(linha => linha.anuncio.estado === "publicado");
+      await carregarPedidos();
       await carregarNovidades();
     } catch (erro) {
       console.error("Erro ao carregar os anúncios:", erro);

@@ -24,6 +24,14 @@ test("Historico: so o que veio de fora e nao foi visto e novidade", () => {
   assert.equal(mlHistorico.eNovidade({ origem: "patio", visto_em: null }), false);
 });
 
+test("Alertas: pedido do Mercado Livre esperando decisao", () => {
+  const grupos = alertasRegras.calcularAtencao({
+    pecas: [], entradasEstoque: [], vendas: [], consumosEstoque: [], custosVenda: [], origens: [],
+    pedidosPendentes: [{ id: 1, pedido_id: "99", peca_id: 1, quantidade: 1, situacao: "cancelado" }]
+  }, { financeiro: financeiroUtils });
+  assert.deepEqual(Array.from(grupos, grupo => grupo.tipo), ["pedido-mercado-livre"]);
+});
+
 test("Alertas: venda no Mercado Livre por pedido e mudanca fora do Patio por peca", () => {
   const linha = campos => ({ origem: "mercado_livre", visto_em: null, peca_id: 1, evento: "mudanca", ...campos });
   const grupos = alertasRegras.calcularAtencao({
