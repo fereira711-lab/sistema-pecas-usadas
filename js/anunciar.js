@@ -384,13 +384,16 @@
     }
   }
 
+  // A tela mostra o peso em kg; o banco e o Mercado Livre recebem gramas.
+  const fator = campo => (campo.dataset.medida === "peso" ? 1000 : 1);
+
   function embalagem() {
-    return Object.fromEntries(camposMedida.map(campo => [campo.dataset.medida, campo.value === "" ? null : Number(campo.value)]));
+    return Object.fromEntries(camposMedida.map(campo => [campo.dataset.medida, campo.value === "" ? null : Math.round(Number(campo.value) * fator(campo))]));
   }
 
   async function salvarEmbalagem() {
     if (camposMedida.some(campo => !campo.checkValidity())) {
-      avisar("Medida ou peso inválido: use números inteiros dentro do limite. Nada foi salvo.");
+      avisar("Medida ou peso inválido: medidas em cm inteiros (até 200) e peso até 70 kg. Nada foi salvo.");
       return;
     }
     try {
@@ -502,7 +505,10 @@
       ].filter(Boolean).join(" · ");
       condicao.value = peca.condicao || "";
       fotos = [peca.imagemUrl, ...(peca.fotosExtras || [])].filter(Boolean);
-      camposMedida.forEach(campo => { campo.value = peca.embalagem?.[campo.dataset.medida] ?? ""; });
+      camposMedida.forEach(campo => {
+        const valor = peca.embalagem?.[campo.dataset.medida];
+        campo.value = valor ? valor / fator(campo) : "";
+      });
       titulo.value = `Teste - ${peca.nome}`.slice(0, 120);
       descricao.value = [
         "Anúncio de teste. Não comprar.",
