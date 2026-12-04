@@ -44,8 +44,28 @@ test("preparo: categoria traz só os campos obrigatórios e usa só leitura", as
   assert.equal(corpo.condicoes.length, 2);
   assert.equal(corpo.categoria.aceitaAnuncio, true);
   assert.equal(corpo.categoria.maxTitulo, 60);
-  assert.deepEqual(falsa.chamadas.map(chamada => chamada.metodo), ["GET", "GET", "GET"]);
+  assert.deepEqual(corpo.opcionais.map(item => item.id), ["COLOR"]);
+  assert.deepEqual(falsa.chamadas.map(chamada => chamada.metodo), ["GET", "GET", "GET", "GET"]);
   assert.deepEqual(corpo.tiposAnuncio.map(item => item.id), ["gold_special"]);
+});
+
+test("preparo: ficha mostra código universal, esconde o que o sistema preenche e lê a garantia", async () => {
+  const { lerAtributos, lerGarantia } = await carregar();
+  const { opcionais } = lerAtributos([
+    { id: "GTIN", tags: { hidden: true } },
+    { id: "OUTRO", tags: { hidden: true } },
+    { id: "SELLER_SKU", tags: {} },
+    { id: "SELLER_PACKAGE_WEIGHT", tags: {} },
+    { id: "DIAMETRO", value_type: "number_unit", allowed_units: [{ name: "cm" }], default_unit: "cm", tags: {} }
+  ]);
+
+  assert.deepEqual(opcionais.map(item => item.id), ["GTIN", "DIAMETRO"]);
+  assert.deepEqual(opcionais[1].unidades, ["cm"]);
+  assert.deepEqual(lerGarantia([
+    { id: "WARRANTY_TYPE", values: [{ id: "1", name: "Garantia do vendedor" }] },
+    { id: "WARRANTY_TIME", allowed_units: [{ name: "meses" }] }
+  ]), { tipos: [{ id: "1", nome: "Garantia do vendedor" }], unidades: ["meses"] });
+  assert.equal(lerGarantia(null), null);
 });
 
 test("preparo: sem conta de teste conectada nada é chamado", async () => {
@@ -95,7 +115,8 @@ test("preparo: cada dado que falta vira uma pendência", () => {
     [{ titulo: `Teste ${"x".repeat(80)}` }, /60/],
     [{ detalhes: null }, /categoria/],
     [{ tipoAnuncio: "" }, /tipo de anúncio/],
-    [{ valores: { BRAND: "  " } }, /Marca/]
+    [{ valores: { BRAND: "  " } }, /Marca/],
+    [{ detalhes: { ...completo().detalhes, garantia: { tipos: [{ id: "1", nome: "Garantia do vendedor" }] } }, garantia: { tipo: "1", prazo: "" } }, /prazo/]
   ];
 
   for (const [extra, esperado] of casos) {

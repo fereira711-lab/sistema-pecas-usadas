@@ -9,6 +9,11 @@
   const campoCategoria = el("campoCategoria");
   const categoria = el("categoriaAnuncio");
   const campos = el("camposObrigatorios");
+  const opcionais = el("camposOpcionais");
+  const garantiaTipo = el("garantiaTipo");
+  const garantiaPrazo = el("garantiaPrazo");
+  const garantiaUnidade = el("garantiaUnidade");
+  const botaoValidar = el("botaoValidar");
   const tipoAnuncio = el("tipoAnuncio");
   const descricao = el("descricaoAnuncio");
   const botaoPublicar = el("botaoPublicar");
@@ -35,8 +40,26 @@
     mensagem.className = `page-message${tipo ? ` page-message--${tipo}` : ""}`;
   }
 
+  // Campo com unidade (número + cm, kg…) vira um texto só.
+  function valorDoCampo(campo) {
+    const unidade = opcionais.querySelector(`[data-unidade="${CSS.escape(campo.dataset.atributo)}"]`)
+      || campos.querySelector(`[data-unidade="${CSS.escape(campo.dataset.atributo)}"]`);
+    const valor = campo.value.trim();
+    return valor && unidade ? `${valor} ${unidade.value}` : valor;
+  }
+
   function valoresDosCampos() {
-    return Object.fromEntries([...campos.querySelectorAll("[data-atributo]")].map(campo => [campo.dataset.atributo, campo.value]));
+    return Object.fromEntries([...campos.querySelectorAll("[data-atributo]"), ...opcionais.querySelectorAll("[data-atributo]")]
+      .filter(campo => !campo.disabled)
+      .map(campo => [campo.dataset.atributo, valorDoCampo(campo)]));
+  }
+
+  function naoSeAplica() {
+    return [...opcionais.querySelectorAll("[data-nsa]:checked")].map(campo => campo.dataset.nsa);
+  }
+
+  function garantia() {
+    return { tipo: garantiaTipo.value, prazo: garantiaPrazo.value, unidade: garantiaUnidade.value };
   }
 
   function conferir() {
@@ -48,40 +71,70 @@
       titulo: titulo.value,
       detalhes,
       valores: valoresDosCampos(),
-      tipoAnuncio: tipoAnuncio.value
+      tipoAnuncio: tipoAnuncio.value,
+      garantia: garantia()
     });
     el("situacaoPreparo").textContent = pendencias.length ? "Incompleto" : "Dados completos";
     el("situacaoPreparo").className = `pill ${pendencias.length ? "pill--warning" : "pill--success"}`;
     el("listaPendencias").innerHTML = pendencias.map(item => `<li>${escaparHtml(item)}</li>`).join("");
 
     botaoPublicar.disabled = enviando || Boolean(anuncio) || pendencias.length > 0;
+    // Conferir não publica: continua disponível mesmo com a peça já anunciada.
+    botaoValidar.disabled = enviando || pendencias.length > 0;
+
+    const tipoGarantia = detalhes?.garantia?.tipos.find(item => item.id === garantiaTipo.value);
+    el("camposPrazo").hidden = !tipoGarantia || regras.semGarantia(tipoGarantia.nome);
 
     const limite = detalhes?.categoria.maxTitulo;
     el("contagemTitulo").textContent = `${titulo.value.trim().length}${limite ? ` de ${limite}` : ""} caracteres`;
   }
 
-  // Atributo do tipo "list" só aceita os valores do Mercado Livre; os demais aceitam texto, com sugestões.
-  function montarEntrada(item, indice) {
+  // Atributo do tipo "list" ou sim/não só aceita os valores do Mercado Livre; os demais aceitam texto, com sugestões.
+  function montarEntrada(item, indice, obrigatorio) {
     const base = `id="atributo${indice}" data-atributo="${escaparHtml(item.id)}"`;
     const opcoes = item.valores.map(valor => escaparHtml(valor.nome));
 
-    if (item.tipo === "list" && opcoes.length) {
-      const vazia = opcoes.length > 1 ? `<option value="">Escolha</option>` : "";
+    if (["list", "boolean"].includes(item.tipo) && opcoes.length) {
+      const vazia = !obrigatorio || opcoes.length > 1 ? `<option value="">${obrigatorio ? "Escolha" : "Não informar"}</option>` : "";
       return `<select ${base} class="select">${vazia}${opcoes.map(nome => `<option value="${nome}">${nome}</option>`).join("")}</select>`;
     }
 
-    if (!opcoes.length) return `<input ${base} class="input" type="text" autocomplete="off">`;
-    return `<input ${base} class="input" type="text" autocomplete="off" list="valores${indice}">
+    if (item.tipo === "number_unit" && item.unidades?.length) {
+      const unidades = item.unidades.map(nome => `<option value="${escaparHtml(nome)}"${nome === item.unidadePadrao ? " selected" : ""}>${escaparHtml(nome)}</option>`).join("");
+      return `<input ${base} class="input" type="number" min="0" step="any">
+          <select class="select" data-unidade="${escaparHtml(item.id)}" aria-label="Unidade de ${escaparHtml(item.nome)}">${unidades}</select>`;
+    }
+
+    if (!opcoes.length) return `<input ${base} class="input" type="text" maxlength="255" autocomplete="off">`;
+    return `<input ${base} class="input" type="text" maxlength="255" autocomplete="off" list="valores${indice}">
           <datalist id="valores${indice}">${opcoes.map(nome => `<option value="${nome}"></option>`).join("")}</datalist>`;
   }
 
-  function montarCampos() {
-    campos.innerHTML = (detalhes?.obrigatorios || []).map((item, indice) => `
+  function montarCampo(item, indice, obrigatorio) {
+    const dispensa = obrigatorio ? "" : `<label class="field__hint"><input type="checkbox" data-nsa="${escaparHtml(item.id)}"> Não se aplica</label>`;
+    return `
         <div class="field">
           <label class="field__label" for="atributo${indice}">${escaparHtml(item.nome)}</label>
-          ${montarEntrada(item, indice)}
-        </div>`
-    ).join("");
+          ${montarEntrada(item, indice, obrigatorio)}
+          ${dispensa}
+        </div>`;
+  }
+
+  function montarCampos() {
+    const exigidos = detalhes?.obrigatorios || [];
+    const extras = detalhes?.opcionais || [];
+    campos.innerHTML = exigidos.map((item, indice) => montarCampo(item, indice, true)).join("");
+    opcionais.innerHTML = extras.map((item, indice) => montarCampo(item, exigidos.length + indice, false)).join("");
+    el("blocoOpcionais").hidden = !extras.length;
+    el("resumoOpcionais").textContent = `Mais características (${extras.length}, opcionais)`;
+  }
+
+  function montarGarantia() {
+    const aceita = detalhes?.garantia;
+    el("blocoGarantia").hidden = !aceita;
+    garantiaTipo.innerHTML = `<option value="">Não informar</option>${(aceita?.tipos || []).map(item => `<option value="${escaparHtml(item.id)}">${escaparHtml(item.nome)}</option>`).join("")}`;
+    garantiaUnidade.innerHTML = (aceita?.unidades || []).map(nome => `<option value="${escaparHtml(nome)}">${escaparHtml(nome)}</option>`).join("");
+    garantiaPrazo.value = "";
   }
 
   function montarTipos() {
@@ -131,6 +184,43 @@
     mostrarAnuncio();
   }
 
+  function dadosDoEnvio() {
+    return {
+      pecaId: peca.id,
+      titulo: titulo.value.trim(),
+      categoriaId: categoria.value,
+      tipoAnuncio: tipoAnuncio.value,
+      descricao: descricao.value.trim(),
+      atributos: valoresDosCampos(),
+      naoSeAplica: naoSeAplica(),
+      garantia: garantia(),
+      retirada: el("retiradaLocal").value,
+      conferido: { preco: peca.precoVenda, quantidade: saldo, condicao: condicao.value }
+    };
+  }
+
+  function listar(titulo, itens) {
+    return itens?.length ? `<p>${titulo}</p><ul>${itens.map(item => `<li>${escaparHtml(item)}</li>`).join("")}</ul>` : "";
+  }
+
+  async function validar() {
+    const saida = el("resultadoValidacao");
+    botaoValidar.disabled = true;
+    saida.textContent = "Conferindo no Mercado Livre…";
+    try {
+      const resposta = await window.supabaseService.chamarFuncao("ml-publicar", { ...dadosDoEnvio(), acao: "validar" });
+      saida.innerHTML = (resposta.estado === "valido"
+        ? `<p><span class="pill pill--success">Aceito na conferência</span> Nada foi publicado.</p>`
+        : `<p><span class="pill pill--warning">Precisa ajustar</span> Nada foi publicado.</p>`)
+        + listar("Problemas:", resposta.erros) + listar("Avisos:", resposta.avisos);
+    } catch (erro) {
+      console.error("Erro ao conferir o anúncio:", erro);
+      saida.textContent = erro.message || "Não foi possível conferir.";
+    } finally {
+      conferir();
+    }
+  }
+
   async function publicar() {
     const resumo = [
       "Publicar este anúncio na conta de teste?",
@@ -146,15 +236,7 @@
     avisar("Enviando ao Mercado Livre…");
     el("resultadoPublicacao").innerHTML = "";
     try {
-      const resposta = await window.supabaseService.chamarFuncao("ml-publicar", {
-        pecaId: peca.id,
-        titulo: titulo.value.trim(),
-        categoriaId: categoria.value,
-        tipoAnuncio: tipoAnuncio.value,
-        descricao: descricao.value.trim(),
-        atributos: valoresDosCampos(),
-        conferido: { preco: peca.precoVenda, quantidade: saldo, condicao: condicao.value }
-      });
+      const resposta = await window.supabaseService.chamarFuncao("ml-publicar", dadosDoEnvio());
       await lerAnuncio();
       if (resposta.estado === "publicado") {
         avisar(resposta.aviso || "Anúncio publicado.", resposta.aviso ? "" : "success");
@@ -183,7 +265,9 @@
   async function carregarCategoria() {
     const pedido = ++pedidoCategoria;
     detalhes = null;
-    campos.innerHTML = "";
+    montarCampos();
+    montarGarantia();
+    el("resultadoValidacao").textContent = "";
     el("caminhoCategoria").textContent = "";
     montarTipos();
     conferir();
@@ -196,6 +280,7 @@
       detalhes = resposta;
       el("caminhoCategoria").textContent = resposta.categoria.caminho.join(" › ");
       montarCampos();
+      montarGarantia();
       montarTipos();
       avisar("");
     } catch (erro) {
@@ -320,6 +405,16 @@
   condicao.addEventListener("change", salvarCondicao);
   titulo.addEventListener("input", conferir);
   campos.addEventListener("input", conferir);
+  opcionais.addEventListener("change", evento => {
+    const marca = evento.target.dataset.nsa;
+    if (marca) {
+      opcionais.querySelectorAll(`[data-atributo="${CSS.escape(marca)}"], [data-unidade="${CSS.escape(marca)}"]`)
+        .forEach(campo => { campo.disabled = evento.target.checked; });
+    }
+    conferir();
+  });
+  [garantiaTipo, garantiaPrazo].forEach(campo => campo.addEventListener("input", conferir));
+  botaoValidar.addEventListener("click", validar);
   tipoAnuncio.addEventListener("change", conferir);
   botaoPublicar.addEventListener("click", publicar);
   el("botaoSituacao").addEventListener("click", () => consultar("situacao"));

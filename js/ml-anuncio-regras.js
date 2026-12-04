@@ -7,7 +7,9 @@
     recondicionado: { nome: "Recondicionado", id: "2230582" }
   };
 
-  function calcularPendencias({ preco, saldo, temFoto, condicao, titulo, detalhes, valores = {}, tipoAnuncio }) {
+  const semGarantia = nome => /sem garantia/i.test(nome);
+
+  function calcularPendencias({ preco, saldo, temFoto, condicao, titulo, detalhes, valores = {}, tipoAnuncio, garantia = {} }) {
     const pendencias = [];
     const nome = String(titulo || "").trim();
 
@@ -36,6 +38,8 @@
       .filter(item => !String(valores[item.id] || "").trim())
       .forEach(item => pendencias.push(`Preencher ${item.nome}.`));
     if (!tipoAnuncio) pendencias.push("Escolher o tipo de anúncio.");
+    const tipoGarantia = detalhes.garantia?.tipos.find(item => item.id === garantia.tipo);
+    if (tipoGarantia && !semGarantia(tipoGarantia.nome) && !(Number(garantia.prazo) >= 1)) pendencias.push("Informar o prazo da garantia.");
 
     return pendencias;
   }
@@ -55,5 +59,5 @@
     ].join(" · ") + quando;
   }
 
-  window.mlAnuncioRegras = { CONDICOES, calcularPendencias, resumirSituacao };
+  window.mlAnuncioRegras = { CONDICOES, calcularPendencias, resumirSituacao, semGarantia };
 })();

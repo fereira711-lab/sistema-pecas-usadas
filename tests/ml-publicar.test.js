@@ -11,7 +11,13 @@ const PECA = { preco: 1200, saldo: 1, condicao: "usado", imagemUrl: "https://pro
 const CATEGORIA = { path_from_root: [{ name: "Cabeçotes" }], children_categories: [], settings: { listing_allowed: true, status: "enabled", max_title_length: 200 } };
 const ATRIBUTOS = [
   { id: "ITEM_CONDITION", values: [{ id: "2230581", name: "Usado" }], tags: {} },
-  { id: "BRAND", name: "Marca", tags: { required: true }, values: [{ id: "111", name: "Chevrolet" }] }
+  { id: "BRAND", name: "Marca", tags: { required: true }, values: [{ id: "111", name: "Chevrolet" }] },
+  { id: "MATERIAL", name: "Material", tags: {} },
+  { id: "OEM", name: "Código OEM", tags: {} }
+];
+const TERMOS = [
+  { id: "WARRANTY_TYPE", values: [{ id: "2230280", name: "Garantia do vendedor" }] },
+  { id: "WARRANTY_TIME", allowed_units: [{ name: "meses" }] }
 ];
 const PEDIDO = {
   pecaId: 7, titulo: "Teste - cabeçote onix", categoriaId: "MLB123", tipoAnuncio: "gold_special",
@@ -19,7 +25,7 @@ const PEDIDO = {
   conferido: { preco: 1200, quantidade: 1, condicao: "usado" }
 };
 
-function cenario({ peca = PECA, conta = {}, criacao = [201, { id: "MLB999", permalink: "https://produto.exemplo/MLB999" }], descricao = [201, {}], ocupado = false, conexao = {} } = {}) {
+function cenario({ peca = PECA, conta = {}, criacao = [201, { id: "MLB999", permalink: "https://produto.exemplo/MLB999" }], descricao = [201, {}], ocupado = false, conexao = {}, validacao = [204, null] } = {}) {
   const chamadas = [];
   const registros = [];
   const banco = {
@@ -40,6 +46,8 @@ function cenario({ peca = PECA, conta = {}, criacao = [201, { id: "MLB999", perm
     if (caminho === "/users/me") resposta = [200, { id: 3683311088, tags: ["test_user", "user_product_seller"], ...conta }];
     else if (caminho.endsWith("/available_listing_types")) resposta = [200, { available: [{ id: "gold_special" }] }];
     else if (caminho.endsWith("/attributes")) resposta = [200, ATRIBUTOS];
+    else if (caminho.endsWith("/sale_terms")) resposta = [200, TERMOS];
+    else if (caminho === "/items/validate") resposta = validacao;
     else if (caminho.startsWith("/categories/")) resposta = [200, CATEGORIA];
     else if (caminho.endsWith("/description")) resposta = descricao;
     else resposta = criacao;
@@ -68,6 +76,46 @@ test("publicar: grava antes de enviar, usa os dados do banco e manda a descriç�
   assert.equal(descricao.caminho, "/items/MLB999/description");
   assert.equal(falso.banco.registros[0].estado, "publicado");
   assert.equal(falso.banco.registros[0].item_id, "MLB999");
+});
+
+const FICHA = {
+  ...PEDIDO, atributos: { BRAND: "chevrolet", MATERIAL: "Alumínio", INVENTADO: "x" }, naoSeAplica: ["OEM"],
+  garantia: { tipo: "2230280", prazo: "3", unidade: "meses" }, retirada: "sim"
+};
+
+test("publicar: envia ficha, não se aplica, SKU, garantia e retirada", async () => {
+  const falso = cenario({ peca: { ...PECA, sku: "P-000001" } });
+  await falso.publicar(FICHA);
+  const anuncio = falso.escritas()[0].corpo;
+
+  assert.deepEqual(anuncio.attributes, [
+    { id: "BRAND", value_id: "111" }, { id: "MATERIAL", value_name: "Alumínio" },
+    { id: "OEM", value_id: "-1", value_name: null }, { id: "SELLER_SKU", value_name: "P-000001" },
+    { id: "ITEM_CONDITION", value_id: "2230581" }
+  ]);
+  assert.deepEqual(anuncio.sale_terms, [{ id: "WARRANTY_TYPE", value_id: "2230280" }, { id: "WARRANTY_TIME", value_name: "3 meses" }]);
+  assert.deepEqual(anuncio.shipping, { mode: "me2", local_pick_up: true });
+
+  const semPrazo = cenario();
+  assert.equal((await semPrazo.publicar({ ...FICHA, garantia: { tipo: "2230280", prazo: "", unidade: "meses" } })).status, 400);
+  assert.equal(semPrazo.escritas().length, 0);
+});
+
+test("conferir: usa só a validação, sem gravar nem publicar", async () => {
+  const casos = [
+    [[204, null], "valido"],
+    [[400, { cause: [{ type: "warning", message: "aviso" }] }], "valido"],
+    [[400, { cause: [{ type: "error", message: "Marca inválida" }] }], "invalido"]
+  ];
+  for (const [validacao, estado] of casos) {
+    const falso = cenario({ validacao, ocupado: true });
+    const { corpo } = await falso.publicar({ ...FICHA, acao: "validar" });
+
+    assert.equal(corpo.estado, estado);
+    assert.deepEqual(falso.escritas().map(chamada => chamada.caminho), ["/items/validate"]);
+    assert.equal(falso.banco.registros.length, 0);
+  }
+  assert.equal((await cenario({ validacao: [500, null] }).publicar({ ...FICHA, acao: "validar" })).status, 502);
 });
 
 test("publicar: recusa clara libera a peça e mostra o motivo", async () => {

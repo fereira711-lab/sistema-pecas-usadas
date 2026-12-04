@@ -8,6 +8,9 @@ export const CONDICOES = { novo: "2230284", usado: "2230581", recondicionado: "2
 
 const TEMPO_ENVIO_MS = 30 * 1000;
 const MAX_DESCRICAO = 5000;
+const MAX_VALOR = 255;
+// Resposta "Não se aplica" de uma característica opcional.
+const NAO_SE_APLICA = { value_id: "-1", value_name: null };
 
 function texto(valor) {
   return typeof valor === "string" ? valor.trim() : "";
@@ -17,13 +20,36 @@ function falha(status, erro, erros) {
   return { status, corpo: erros ? { erro, erros } : { erro } };
 }
 
-function montarAtributos(obrigatorios, valores, condicao) {
-  const atributos = obrigatorios.map(item => {
-    const valor = texto(valores?.[item.id]);
-    const oficial = item.valores.find(opcao => opcao.nome.toLowerCase() === valor.toLowerCase());
-    return oficial ? { id: item.id, value_id: oficial.id } : { id: item.id, value_name: valor };
-  });
-  return [...atributos, { id: "ITEM_CONDITION", value_id: CONDICOES[condicao] }];
+function atributo(item, valor) {
+  const oficial = item.valores.find(opcao => opcao.nome.toLowerCase() === valor.toLowerCase());
+  return oficial ? { id: item.id, value_id: oficial.id } : { id: item.id, value_name: valor };
+}
+
+// Só entram campos que a categoria informou; o que a tela mandar a mais é ignorado.
+function montarAtributos({ obrigatorios, opcionais }, pedido, peca) {
+  const valor = item => texto(pedido.atributos?.[item.id]);
+  const marcados = Array.isArray(pedido.naoSeAplica) ? pedido.naoSeAplica : [];
+  const atributos = obrigatorios.map(item => atributo(item, valor(item)));
+  for (const item of opcionais) {
+    if (marcados.includes(item.id)) atributos.push({ id: item.id, ...NAO_SE_APLICA });
+    else if (valor(item)) atributos.push(atributo(item, valor(item)));
+  }
+  if (texto(peca.sku)) atributos.push({ id: "SELLER_SKU", value_name: texto(peca.sku) });
+  return [...atributos, { id: "ITEM_CONDITION", value_id: CONDICOES[peca.condicao] }];
+}
+
+// Garantia é opcional. null = não informada. { erro } = incompleta ou fora do que a categoria aceita.
+function montarGarantia(aceita, pedida) {
+  if (!texto(pedida?.tipo)) return null;
+  const tipo = aceita?.tipos.find(item => item.id === pedida.tipo);
+  if (!tipo) return { erro: "Escolha um tipo de garantia aceito pela categoria." };
+  const termos = [{ id: "WARRANTY_TYPE", value_id: tipo.id }];
+  if (/sem garantia/i.test(tipo.nome)) return { termos };
+  const prazo = Number(pedida.prazo);
+  if (!Number.isInteger(prazo) || prazo < 1 || prazo > 999 || !aceita.unidades.includes(pedida.unidade)) {
+    return { erro: "Informe o prazo da garantia." };
+  }
+  return { termos: [...termos, { id: "WARRANTY_TIME", value_name: `${prazo} ${pedida.unidade}` }] };
 }
 
 function conferirPedido({ env, peca, pedido, detalhes }) {
@@ -42,6 +68,10 @@ function conferirPedido({ env, peca, pedido, detalhes }) {
   if (!tiposAnuncio.some(item => item.id === pedido.tipoAnuncio)) erros.push("Escolha um tipo de anúncio disponível.");
   obrigatorios.filter(item => !texto(pedido.atributos?.[item.id])).forEach(item => erros.push(`Preencha ${item.nome}.`));
 
+  const garantia = montarGarantia(detalhes.garantia, pedido.garantia);
+  if (garantia?.erro) erros.push(garantia.erro);
+  if (Object.values(pedido.atributos || {}).some(valor => texto(valor).length > MAX_VALOR)) erros.push(`Há característica com mais de ${MAX_VALOR} caracteres.`);
+
   // O que a pessoa confirmou na tela precisa ser o que está gravado agora.
   const visto = pedido.conferido || {};
   if (Number(visto.preco) !== peca.preco || Number(visto.quantidade) !== peca.saldo || visto.condicao !== peca.condicao) {
@@ -56,6 +86,18 @@ function motivosDaRecusa(corpo) {
     .map(causa => texto(causa?.message))
     .filter(Boolean);
   return causas.length ? causas.slice(0, 8) : [texto(corpo?.message) || "O Mercado Livre não informou o motivo."];
+}
+
+// Pede ao Mercado Livre que confira o anúncio sem criar nada (POST /items/validate).
+async function validar(enviar, anuncio) {
+  const resposta = await enviar("/items/validate", anuncio);
+  if (resposta.status === 200 || resposta.status === 204) return { status: 200, corpo: { estado: "valido", erros: [], avisos: [] } };
+  if (resposta.status !== 400) return falha(502, "O Mercado Livre não conferiu o anúncio. Nada foi publicado.");
+
+  const causas = Array.isArray(resposta.corpo?.cause) ? resposta.corpo.cause : [];
+  const avisos = causas.filter(causa => causa?.type === "warning").map(causa => texto(causa.message)).filter(Boolean).slice(0, 8);
+  const soAvisos = causas.length > 0 && causas.every(causa => causa?.type === "warning");
+  return { status: 200, corpo: { estado: soAvisos ? "valido" : "invalido", erros: soAvisos ? [] : motivosDaRecusa(resposta.corpo), avisos } };
 }
 
 export async function publicarAnuncio({ env, banco, buscar, pedido, usuarioId, agora = Date.now() }) {
@@ -107,8 +149,13 @@ export async function publicarAnuncio({ env, banco, buscar, pedido, usuarioId, a
     buying_mode: "buy_it_now",
     listing_type_id: pedido.tipoAnuncio,
     pictures: [{ source: peca.imagemUrl }],
-    attributes: montarAtributos(categoria.corpo.obrigatorios, pedido.atributos, peca.condicao)
+    attributes: montarAtributos(categoria.corpo, pedido, peca)
   };
+  const garantia = montarGarantia(categoria.corpo.garantia, pedido.garantia);
+  if (garantia) anuncio.sale_terms = garantia.termos;
+  if (["sim", "nao"].includes(pedido.retirada)) anuncio.shipping = { mode: "me2", local_pick_up: pedido.retirada === "sim" };
+
+  if (pedido.acao === "validar") return validar(enviar, anuncio);
 
   const registro = await banco.reservarAnuncio({
     peca_id: pecaId,

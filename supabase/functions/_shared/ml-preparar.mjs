@@ -41,26 +41,50 @@ function valoresDe(atributo) {
     .filter(valor => valor.id && valor.nome);
 }
 
-// Campos que a categoria exige. A condição tem campo próprio e vem da peça.
+// Escondidos pelo Mercado Livre, mas que a pessoa precisa preencher: código universal e o motivo de não ter.
+const ESCONDIDOS_VISIVEIS = new Set(["GTIN", "EMPTY_GTIN_REASON"]);
+// Preenchidos pelo sistema (condição e código da peça) ou deixados para a etapa de embalagem.
+const FORA_DA_FICHA = /^(ITEM_CONDITION|SELLER_SKU|TOTAL_WEIGHT|SELLER_PACKAGE_.*)$/;
+
+function lerAtributo(item) {
+  const atributo = {
+    id: item.id,
+    nome: texto(item.name) || item.id,
+    tipo: texto(item.value_type),
+    valores: valoresDe(item).slice(0, 300)
+  };
+  if (atributo.tipo !== "number_unit") return atributo;
+  const unidades = (Array.isArray(item.allowed_units) ? item.allowed_units : []).map(unidade => texto(unidade?.name)).filter(Boolean);
+  return { ...atributo, unidades, unidadePadrao: texto(item.default_unit) };
+}
+
+// Garantia aceita pela categoria. null = não foi possível ler: a tela não oferece o campo.
+export function lerGarantia(lista) {
+  if (!Array.isArray(lista)) return null;
+  const tipos = valoresDe(lista.find(item => item?.id === "WARRANTY_TYPE"));
+  const prazo = lista.find(item => item?.id === "WARRANTY_TIME");
+  const unidades = (Array.isArray(prazo?.allowed_units) ? prazo.allowed_units : []).map(unidade => texto(unidade?.name)).filter(Boolean);
+  return tipos.length ? { tipos, unidades } : null;
+}
+
+// Ficha da categoria: o que ela exige e o que aceita. A condição tem campo próprio e vem da peça.
 export function lerAtributos(lista) {
   const atributos = lista.filter(item => texto(item?.id));
   const condicoes = valoresDe(atributos.find(item => item.id === "ITEM_CONDITION"));
-  const obrigatorios = atributos
-    .filter(item => item.id !== "ITEM_CONDITION" && item.tags?.required === true && !item.tags?.read_only)
-    .map(item => ({
-      id: item.id,
-      nome: texto(item.name) || item.id,
-      tipo: texto(item.value_type),
-      valores: valoresDe(item).slice(0, 300)
-    }));
-  return { condicoes, obrigatorios };
+  const editaveis = atributos.filter(item => !FORA_DA_FICHA.test(item.id) && !item.tags?.read_only);
+  const obrigatorios = editaveis.filter(item => item.tags?.required === true).map(lerAtributo);
+  const opcionais = editaveis
+    .filter(item => item.tags?.required !== true && (!item.tags?.hidden || ESCONDIDOS_VISIVEIS.has(item.id)))
+    .map(lerAtributo);
+  return { condicoes, obrigatorios, opcionais };
 }
 
 export async function detalharCategoria(ler, categoriaId, contaId) {
-  const [categoria, atributos, tipos] = await Promise.all([
+  const [categoria, atributos, tipos, termos] = await Promise.all([
     ler(`/categories/${categoriaId}`),
     ler(`/categories/${categoriaId}/attributes`),
-    ler(`/users/${contaId}/available_listing_types?category_id=${categoriaId}`)
+    ler(`/users/${contaId}/available_listing_types?category_id=${categoriaId}`),
+    ler(`/categories/${categoriaId}/sale_terms`)
   ]);
   if (categoria.status !== 200 || !categoria.corpo) return falhaDoMercadoLivre(categoria.status);
   if (atributos.status !== 200 || !Array.isArray(atributos.corpo)) return falhaDoMercadoLivre(atributos.status);
@@ -85,6 +109,7 @@ export async function detalharCategoria(ler, categoriaId, contaId) {
         maxTitulo: Math.min(Number(ajustes.max_title_length) || MAX_TITULO_PAINEL, MAX_TITULO_PAINEL)
       },
       tiposAnuncio,
+      garantia: termos.status === 200 ? lerGarantia(termos.corpo) : null,
       ...lerAtributos(atributos.corpo)
     }
   };

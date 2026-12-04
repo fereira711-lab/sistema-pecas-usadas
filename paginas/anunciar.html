@@ -60,6 +60,10 @@
           <span class="field__hint" id="caminhoCategoria"></span>
         </div>
         <div class="field-grid" id="camposObrigatorios"></div>
+        <details id="blocoOpcionais" hidden>
+          <summary id="resumoOpcionais">Mais características</summary>
+          <div class="field-grid" id="camposOpcionais"></div>
+        </details>
       </section>
 
       <section class="card" aria-labelledby="tituloPublicacaoDados">
@@ -67,6 +71,25 @@
         <div class="field">
           <label class="field__label" for="tipoAnuncio">Tipo de anúncio</label>
           <select id="tipoAnuncio" class="select"><option value="">Escolha a categoria primeiro</option></select>
+        </div>
+        <div class="field-grid" id="blocoGarantia" hidden>
+          <div class="field">
+            <label class="field__label" for="garantiaTipo">Garantia</label>
+            <select id="garantiaTipo" class="select"></select>
+          </div>
+          <div class="field" id="camposPrazo" hidden>
+            <label class="field__label" for="garantiaPrazo">Prazo da garantia</label>
+            <input id="garantiaPrazo" class="input" type="number" min="1" max="999" step="1">
+            <select id="garantiaUnidade" class="select" aria-label="Unidade do prazo"></select>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="retiradaLocal">Retirar pessoalmente</label>
+          <select id="retiradaLocal" class="select">
+            <option value="">Não informar</option>
+            <option value="sim">Ofereço</option>
+            <option value="nao">Não ofereço</option>
+          </select>
         </div>
         <div class="field">
           <label class="field__label" for="descricaoAnuncio">Descrição</label>
@@ -78,7 +101,11 @@
         <h2 class="card__title" id="tituloConferencia">Conferência</h2>
         <p><span id="situacaoPreparo" class="pill pill--warning">Incompleto</span></p>
         <ul id="listaPendencias"></ul>
-        <p><button type="button" id="botaoPublicar" class="btn btn--primary" disabled>Publicar na conta de teste</button></p>
+        <p>
+          <button type="button" id="botaoValidar" class="btn btn--secondary" disabled>Conferir no Mercado Livre</button>
+          <button type="button" id="botaoPublicar" class="btn btn--primary" disabled>Publicar na conta de teste</button>
+        </p>
+        <div id="resultadoValidacao" role="status"></div>
         <div id="resultadoPublicacao" role="status"></div>
         <div id="acompanhamento" hidden>
           <p id="situacaoAnuncio"></p>
@@ -96,8 +123,8 @@
   <script src="../js/auth.js?v=6"></script>
   <script src="../js/moeda-utils.js?v=2"></script>
   <script src="../js/supabase-service.js?v=40"></script>
-  <script src="../js/ml-anuncio-regras.js?v=3"></script>
-  <script src="../js/anunciar.js?v=4"></script>
+  <script src="../js/ml-anuncio-regras.js?v=4"></script>
+  <script src="../js/anunciar.js?v=5"></script>
   <script src="../js/sidebar.js?v=16"></script>
 </body>
 </html>
