@@ -209,10 +209,73 @@ async function mudar({ banco, ler, buscar, autorizacao, registro, item, produtoI
   };
 }
 
+// Copiar os veículos de outro anúncio da mesma conta. O Mercado Livre só copia os criados pelo vendedor.
+// "origem" só lê; "copiar" é uma tentativa, por clique.
+async function copiar({ banco, ler, buscar, autorizacao, registro, item, produtoId, pedido, agora }) {
+  const codigo = texto(pedido.anuncio).toUpperCase().replace(/[\s-]/g, "");
+  if (!/^MLB\d+$/.test(codigo)) return falha(400, "Informe o código do anúncio, como MLB1234567890.");
+  if (codigo === registro.item_id) return falha(400, "Informe outro anúncio, diferente deste.");
+
+  const leitura = await ler(`/items/${codigo}`);
+  if (leitura.status !== 200 || !leitura.corpo) return falha(502, "Não foi possível ler o anúncio informado.");
+  if (String(leitura.corpo.seller_id) !== CONTA_TESTE) return falha(409, "O anúncio informado não é desta conta.");
+  const origem = texto(leitura.corpo.user_product_id);
+  if (!/^MLBU\d+$/.test(origem) || origem === produtoId) return falha(409, "Não é possível copiar deste anúncio.");
+
+  const doOrigem = await lerCompatibilidades(ler, origem);
+  if (doOrigem.status !== 200) return falha(502, "Não foi possível ler os veículos do anúncio informado.");
+  const copiaveis = lerLista(doOrigem.corpo).filter(produto => produto.origem === "SELLER").length;
+  const resumo = { anuncio: codigo, titulo: texto(leitura.corpo.title), copiaveis, doCatalogo: lerLista(doOrigem.corpo).length - copiaveis };
+  if (pedido.acao === "origem") return { status: 200, corpo: resumo };
+
+  if (!copiaveis) return falha(409, "Esse anúncio não tem veículo que possa ser copiado.");
+  if (Number(pedido.conferido) !== copiaveis) return falha(409, "A lista de origem mudou. Veja o anúncio de novo.");
+  const dono = await ler("/users/me");
+  if (dono.status !== 200 || String(dono.corpo?.id) !== CONTA_TESTE || !dono.corpo.tags?.includes("test_user")) {
+    return falha(409, "Não foi possível confirmar a conta de teste. Nada foi copiado.");
+  }
+
+  const antes = await lerCompatibilidades(ler, produtoId);
+  const corpo = { domain_id: DOMINIO_VEICULOS, category_id: texto(item.category_id), user_product_id: origem, extended_information: pedido.detalhes === true };
+  const em = new Date(agora).toISOString();
+  const anterior = registro.veiculos ?? { estado: "criado", enviados: [] };
+  if (!await banco.reservarEnvioDeVeiculos(registro.id, { ...anterior, estado: "enviando" })) {
+    return falha(409, "Há um envio em andamento ou sem confirmação. Confira o anúncio no Mercado Livre.");
+  }
+
+  const resposta = await chamar(buscar, `/user-products/${produtoId}/compatibilities/copy-paste`, {
+    method: "POST",
+    headers: { ...autorizacao, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(corpo)
+  }, TEMPO_ENVIO_MS);
+
+  const aceita = [200, 201, 204].includes(resposta.status);
+  const recusada = resposta.status >= 400 && resposta.status < 500 && resposta.status !== 408 && resposta.status !== 409;
+  const copia = aceita ? "aceita" : recusada ? "recusada" : "sem_resposta";
+  await banco.atualizarAnuncio(registro.id, {
+    veiculos: { ...anterior, copia: { em, origem: codigo, corpo, status: resposta.status, resposta: resposta.corpo } },
+    atualizado_em: em
+  });
+
+  const depois = await lerDetalhado(ler, produtoId);
+  const atual = depois.status === 200 ? lerLista(depois.corpo) : null;
+  return {
+    status: 200,
+    corpo: {
+      copia,
+      // Quantos apareceram a mais na leitura. null = não deu para comparar.
+      novos: atual && antes.status === 200 ? atual.length - lerLista(antes.corpo).length : null,
+      erros: recusada ? motivos(resposta.corpo) : [],
+      lista: atual && paraTela(atual),
+      detalhada: depois.detalhada
+    }
+  };
+}
+
 export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora = Date.now(), relogio = Date.now }) {
   const pecaId = Number(pedido?.pecaId);
   const acao = pedido?.acao;
-  if (!Number.isInteger(pecaId) || pecaId <= 0 || !["conferir", "enviar", "alterar", "remover"].includes(acao)) return falha(400, "Pedido inválido.");
+  if (!Number.isInteger(pecaId) || pecaId <= 0 || !["conferir", "enviar", "alterar", "remover", "origem", "copiar"].includes(acao)) return falha(400, "Pedido inválido.");
 
   const registro = await banco.lerEnvioDeVeiculos(pecaId);
   if (!registro || registro.estado !== "publicado" || !/^MLB\d+$/.test(texto(registro.item_id))) {
@@ -236,6 +299,10 @@ export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora 
 
   if (acao === "alterar" || acao === "remover") {
     return mudar({ banco, ler, buscar, autorizacao, registro, item, produtoId, pedido, agora });
+  }
+
+  if (acao === "origem" || acao === "copiar") {
+    return copiar({ banco, ler, buscar, autorizacao, registro, item, produtoId, pedido, agora });
   }
 
   const ficha = await banco.lerVeiculosDaPeca(pecaId);

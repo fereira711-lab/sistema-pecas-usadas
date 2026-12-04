@@ -122,6 +122,66 @@
     }
   }
 
+  // Anúncio de origem conferido: só ele pode ser copiado.
+  let origem = null;
+
+  function textoDaOrigem(dados) {
+    const veiculos = `${dados.copiaveis} ${dados.copiaveis === 1 ? "veículo pode ser copiado" : "veículos podem ser copiados"}`;
+    const catalogo = dados.doCatalogo ? ` ${dados.doCatalogo} do catálogo não são copiados.` : "";
+    return `<p>${escaparHtml(dados.titulo || dados.anuncio)}: ${veiculos}.${catalogo}</p>`;
+  }
+
+  function textoDaCopia(resposta) {
+    if (resposta.copia === "recusada") {
+      return `<p><span class="pill pill--warning">Recusado</span> Nada foi copiado.</p><ul>${resposta.erros.map(erro => `<li>${escaparHtml(erro)}</li>`).join("")}</ul>`;
+    }
+    if (resposta.copia === "sem_resposta") return `<p><span class="pill pill--warning">Sem confirmação</span> Confira no anúncio antes de repetir.</p>`;
+    if (resposta.novos > 0) return `<p><span class="pill pill--success">Copiado</span> ${resposta.novos} a mais no anúncio.</p>`;
+    return `<p><span class="pill pill--warning">Aceito</span> A leitura ainda não mostra veículo novo. Confira de novo em alguns minutos.</p>`;
+  }
+
+  function esquecerOrigem() {
+    origem = null;
+    el("botaoCopiarAnuncio").disabled = true;
+    el("resultadoCopia").textContent = "";
+  }
+
+  async function pedirCopia(dados, aviso) {
+    const saida = el("resultadoCopia");
+    el("botaoVerOrigem").disabled = true;
+    el("botaoCopiarAnuncio").disabled = true;
+    saida.textContent = aviso;
+    try {
+      return await window.supabaseService.chamarFuncao("ml-compatibilidade", { pecaId: pecaId(), ...dados });
+    } catch (erro) {
+      console.error("Erro ao copiar veículos:", erro);
+      saida.textContent = erro.message || "Não foi possível concluir.";
+      return null;
+    } finally {
+      el("botaoVerOrigem").disabled = false;
+    }
+  }
+
+  async function verOrigem() {
+    origem = null;
+    const resposta = await pedirCopia({ acao: "origem", anuncio: el("anuncioOrigem").value }, "Lendo o anúncio…");
+    if (!resposta) return;
+    origem = resposta;
+    el("resultadoCopia").innerHTML = textoDaOrigem(resposta);
+    el("botaoCopiarAnuncio").disabled = !resposta.copiaveis;
+  }
+
+  async function copiarAnuncio() {
+    if (!origem?.copiaveis) return;
+    const total = `${origem.copiaveis} ${origem.copiaveis === 1 ? "veículo" : "veículos"}`;
+    if (!window.confirm(`Copiar ${total} de ${origem.anuncio} para este anúncio?`)) return;
+    const resposta = await pedirCopia({ acao: "copiar", anuncio: origem.anuncio, conferido: origem.copiaveis, detalhes: el("copiarDetalhes").checked }, "Copiando…");
+    origem = null;
+    if (!resposta) return;
+    if (resposta.lista) mostrar(resposta.lista, resposta.detalhada);
+    el("resultadoCopia").innerHTML = textoDaCopia(resposta);
+  }
+
   function mostrar(itens, comDetalhes, manterMarcados = false) {
     lista = itens;
     detalhada = comDetalhes;
@@ -139,6 +199,9 @@
   el("todosNoAnuncio").addEventListener("change", marcarTodos);
   el("buscaNoAnuncio").addEventListener("input", desenhar);
   el("noAnuncio").addEventListener("click", mudar);
+  el("botaoVerOrigem").addEventListener("click", verOrigem);
+  el("botaoCopiarAnuncio").addEventListener("click", copiarAnuncio);
+  el("anuncioOrigem").addEventListener("input", esquecerOrigem);
 
   window.mlNoAnuncio = {
     filtrar,

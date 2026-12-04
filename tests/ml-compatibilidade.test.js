@@ -14,7 +14,7 @@ const ITEM = { seller_id: 3683311088, user_product_id: "MLBU77", category_id: "M
 const area = (value_id, value_name, opposite_values = []) => ({ value_id, value_name, opposite_values });
 const POSICOES = { attributes_values: [{ attribute_id: "POSITION", values: [area("10", "Dianteira", ["11"]), area("11", "Traseira", ["10"]), area("20", "Esquerda")] }] };
 
-function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos = null, lista = [VEICULO], noAnuncio = () => [{ total: 4 }, {}], reserva = true, dono = { id: 3683311088, tags: ["test_user"] } } = {}) {
+function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos = null, lista = [VEICULO], origem = null, noAnuncio = () => [{ total: 4 }, {}], reserva = true, dono = { id: 3683311088, tags: ["test_user"] } } = {}) {
   const chamadas = [];
   const gravados = [];
   const banco = {
@@ -27,7 +27,7 @@ function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos
   const buscar = async (url, opcoes) => {
     const caminho = new URL(url).pathname;
     chamadas.push({ caminho, metodo: opcoes.method, corpo: opcoes.body && JSON.parse(opcoes.body) });
-    let resposta = [200, ITEM];
+    let resposta = [200, caminho === "/items/MLB111" ? { ...ITEM, ...origem } : ITEM];
     if (caminho === "/users/me") resposta = [200, dono];
     else if (caminho.startsWith("/user-products/")) resposta = opcoes.method === "GET" ? [200, { products: noAnuncio() }] : typeof envio === "function" ? envio() : envio;
     else if (caminho.startsWith("/catalog_compatibilities/")) resposta = [200, POSICOES];
@@ -158,6 +158,35 @@ test("compatibilidade: busca nos veículos do anúncio ignora acento e ordem das
   const { filtrar } = carregarScript("js/ml-no-anuncio.js").mlNoAnuncio;
   const itens = [{ nome: "Gm Onix 2026", posicoes: ["Intermédio"], nota: "" }, { nome: "Prisma 2018", posicoes: [], nota: "" }];
   assert.equal(filtrar(itens, "intermedio onix").length, 1);
+});
+
+test("compatibilidade: ver o anúncio de origem só lê e conta o que dá para copiar", async () => {
+  const falso = cenario({ noAnuncio: () => [compativel("MLB1"), compativel("MLB2", { source: "CATALOGO" })], origem: { user_product_id: "MLBU88", title: "Outro anúncio" } });
+  const { corpo } = await falso.pedir("origem", undefined, undefined, { anuncio: "mlb-111" });
+
+  assert.deepEqual(corpo, { anuncio: "MLB111", titulo: "Outro anúncio", copiaveis: 1, doCatalogo: 1 });
+  assert.equal(falso.escritas().length, 0);
+});
+
+test("compatibilidade: copiar envia o corpo documentado e informa quantos apareceram", async () => {
+  let atual = [compativel("MLB1")];
+  const falso = cenario({ noAnuncio: () => atual, origem: { user_product_id: "MLBU88" }, envio: () => { atual = [...atual, compativel("MLB3")]; return [201, {}]; } });
+  const { corpo } = await falso.pedir("copiar", 1, undefined, { anuncio: "MLB111", detalhes: true });
+
+  assert.deepEqual([corpo.copia, corpo.novos], ["aceita", 1]);
+  assert.deepEqual(falso.escritas(), [{
+    caminho: "/user-products/MLBU77/compatibilities/copy-paste", metodo: "POST",
+    corpo: { domain_id: "MLB-CARS_AND_VANS", category_id: "MLB47127", user_product_id: "MLBU88", extended_information: true }
+  }]);
+});
+
+test("compatibilidade: não copia do próprio anúncio, de outra conta ou com código inválido", async () => {
+  for (const [origem, anuncio] of [[{ user_product_id: "MLBU88" }, "MLB999"], [{ seller_id: 1, user_product_id: "MLBU88" }, "MLB111"], [{ user_product_id: "MLBU77" }, "MLB111"], [{}, "abc"]]) {
+    const falso = cenario({ noAnuncio: () => [compativel("MLB1")], origem });
+    const { status } = await falso.pedir("copiar", 1, undefined, { anuncio });
+    assert.ok(status === 400 || status === 409);
+    assert.equal(falso.escritas().length, 0);
+  }
 });
 
 test("compatibilidade: não envia sem reserva, com lista diferente, já enviada ou em outra conta", async () => {

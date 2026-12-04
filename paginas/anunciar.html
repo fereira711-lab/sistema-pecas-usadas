@@ -154,6 +154,16 @@
           </div>
           <div id="noAnuncio" hidden>
             <h3>Veículos no anúncio</h3>
+            <div class="field">
+              <label class="field__label" for="anuncioOrigem">Copiar de outro anúncio</label>
+              <p class="veiculos-barra">
+                <input type="text" id="anuncioOrigem" class="input" placeholder="MLB1234567890" autocomplete="off">
+                <button type="button" id="botaoVerOrigem" class="btn btn--secondary">Ver anúncio</button>
+                <label><input type="checkbox" id="copiarDetalhes" checked> Com posições e observações</label>
+                <button type="button" id="botaoCopiarAnuncio" class="btn btn--secondary" disabled>Copiar veículos</button>
+              </p>
+              <div id="resultadoCopia" role="status"></div>
+            </div>
             <p class="veiculos-barra">
               <input type="search" id="buscaNoAnuncio" class="input" placeholder="Buscar" aria-label="Buscar nos veículos do anúncio">
               <label><input type="checkbox" id="todosNoAnuncio"> Selecionar todos</label>
@@ -241,7 +251,7 @@
   <script src="../js/supabase-service.js?v=41"></script>
   <script src="../js/ml-anuncio-regras.js?v=5"></script>
   <script src="../js/ml-veiculos.js?v=2"></script>
-  <script src="../js/ml-no-anuncio.js?v=1"></script>
+  <script src="../js/ml-no-anuncio.js?v=2"></script>
   <script src="../js/ml-envio-veiculos.js?v=4"></script>
   <script src="../js/anunciar.js?v=10"></script>
   <script src="../js/sidebar.js?v=16"></script>
