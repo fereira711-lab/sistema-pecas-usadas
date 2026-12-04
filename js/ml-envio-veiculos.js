@@ -79,6 +79,7 @@
   }
 
   function mostrarResposta(resposta) {
+    if (resposta.lista !== undefined && resposta.lista !== null) window.mlNoAnuncio.mostrar(resposta.lista, resposta.detalhada);
     if (resposta.posicoes !== undefined) {
       opcoes = resposta.posicoes;
       marcadas = [];
@@ -137,6 +138,7 @@
     iniciar(lerPecaId, salvar) {
       pecaId = lerPecaId;
       salvarFicha = salvar;
+      window.mlNoAnuncio.iniciar(lerPecaId, () => posicoes.map(posicao => posicao.map(area => area.id)));
     },
     mostrar(publicado) { el("envioVeiculos").hidden = !publicado; },
     ler: () => ({ posicoes }),

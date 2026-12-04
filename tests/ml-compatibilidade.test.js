@@ -14,7 +14,7 @@ const ITEM = { seller_id: 3683311088, user_product_id: "MLBU77", category_id: "M
 const area = (value_id, value_name, opposite_values = []) => ({ value_id, value_name, opposite_values });
 const POSICOES = { attributes_values: [{ attribute_id: "POSITION", values: [area("10", "Dianteira", ["11"]), area("11", "Traseira", ["10"]), area("20", "Esquerda")] }] };
 
-function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos = null, lista = [VEICULO], reserva = true, dono = { id: 3683311088, tags: ["test_user"] } } = {}) {
+function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos = null, lista = [VEICULO], noAnuncio = () => [{ total: 4 }, {}], reserva = true, dono = { id: 3683311088, tags: ["test_user"] } } = {}) {
   const chamadas = [];
   const gravados = [];
   const banco = {
@@ -29,12 +29,12 @@ function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos
     chamadas.push({ caminho, metodo: opcoes.method, corpo: opcoes.body && JSON.parse(opcoes.body) });
     let resposta = [200, ITEM];
     if (caminho === "/users/me") resposta = [200, dono];
-    else if (caminho.startsWith("/user-products/")) resposta = opcoes.method === "GET" ? [200, { products: [{ total: 4 }, {}] }] : typeof envio === "function" ? envio() : envio;
+    else if (caminho.startsWith("/user-products/")) resposta = opcoes.method === "GET" ? [200, { products: noAnuncio() }] : typeof envio === "function" ? envio() : envio;
     else if (caminho.startsWith("/catalog_compatibilities/")) resposta = [200, POSICOES];
     if (resposta[0] === null) throw new Error("sem resposta");
     return { status: resposta[0], json: async () => resposta[1] };
   };
-  const pedir = async (acao, conferido, posicoes) => (await carregar()).tratarCompatibilidade({ env: ENV, banco, buscar, pedido: { pecaId: 7, acao, conferido, posicoes } });
+  const pedir = async (acao, conferido, posicoes, extra) => (await carregar()).tratarCompatibilidade({ env: ENV, banco, buscar, pedido: { pecaId: 7, acao, conferido, posicoes, ...extra } });
   const escritas = () => chamadas.filter(chamada => chamada.metodo !== "GET");
   return { chamadas, gravados, escritas, pedir };
 }
@@ -112,6 +112,52 @@ test("compatibilidade: posição inventada, oposta ou repetida não é enviada",
     assert.equal(status, 400);
     assert.equal(falso.escritas().length, 0);
   }
+});
+
+const compativel = (id, extra) => ({ catalog_product_id: id, catalog_product_name: `Carro ${id}`, source: "SELLER", ...extra });
+const posicao = (...nomes) => [{ attribute_id: "POSITION", attribute_values: [{ values: nomes.map(value_name => ({ value_name })) }] }];
+
+test("compatibilidade: conferir lista o que está no anúncio, com posição, observação e o que dá para mudar", async () => {
+  const falso = cenario({ noAnuncio: () => [compativel("MLB1", { note: "motor 1.4", restrictions: posicao("Dianteira", "Esquerda") }), compativel("MLB2", { source: "CATALOGO" })] });
+  const { corpo } = await falso.pedir("conferir");
+
+  assert.deepEqual(corpo.lista, [
+    { id: "MLB1", nome: "Carro MLB1", nota: "motor 1.4", posicoes: ["Dianteira Esquerda"], editavel: true },
+    { id: "MLB2", nome: "Carro MLB2", nota: "", posicoes: [], editavel: false }
+  ]);
+});
+
+test("compatibilidade: alterar a posição mantém a observação e confere na leitura", async () => {
+  let atual = compativel("MLB1", { note: "motor 1.4" });
+  const falso = cenario({ noAnuncio: () => [atual], envio: () => { atual = { ...atual, restrictions: posicao("Esquerda", "Dianteira") }; return [200, {}]; } });
+  const { corpo } = await falso.pedir("alterar", undefined, [["10", "20"]], { ids: ["MLB1"] });
+
+  assert.deepEqual([corpo.alteracao, corpo.confirmado], ["aceita", true]);
+  assert.equal(falso.escritas()[0].metodo, "PUT");
+  assert.equal(falso.escritas()[0].corpo.update.products[0].note, "motor 1.4");
+});
+
+test("compatibilidade: remover manda só os marcados e avisa quando a leitura não mostra a mudança", async () => {
+  const falso = cenario({ noAnuncio: () => [compativel("MLB1"), compativel("MLB2")], envio: [200, {}] });
+  const { corpo } = await falso.pedir("remover", undefined, undefined, { ids: ["MLB2"] });
+
+  assert.deepEqual(falso.escritas()[0].corpo.delete, { products: [{ id: "MLB2" }] });
+  assert.deepEqual([corpo.alteracao, corpo.confirmado], ["aceita", false]);
+});
+
+test("compatibilidade: não muda veículo do catálogo, que não está no anúncio ou sem marcar", async () => {
+  for (const ids of [["MLB2"], ["MLB9"], [], undefined]) {
+    const falso = cenario({ noAnuncio: () => [compativel("MLB1"), compativel("MLB2", { source: "CATALOGO" })] });
+    const { status } = await falso.pedir("remover", undefined, undefined, { ids });
+    assert.ok(status === 400 || status === 409);
+    assert.equal(falso.escritas().length, 0);
+  }
+});
+
+test("compatibilidade: busca nos veículos do anúncio ignora acento e ordem das palavras", () => {
+  const { filtrar } = carregarScript("js/ml-no-anuncio.js").mlNoAnuncio;
+  const itens = [{ nome: "Gm Onix 2026", posicoes: ["Intermédio"], nota: "" }, { nome: "Prisma 2018", posicoes: [], nota: "" }];
+  assert.equal(filtrar(itens, "intermedio onix").length, 1);
 });
 
 test("compatibilidade: não envia sem reserva, com lista diferente, já enviada ou em outra conta", async () => {

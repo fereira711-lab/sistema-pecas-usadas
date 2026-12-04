@@ -152,6 +152,32 @@
               <p><button type="button" id="botaoCriarPosicao" class="btn btn--secondary" disabled>Criar posição</button></p>
             </div>
           </div>
+          <div id="noAnuncio" hidden>
+            <h3>Veículos no anúncio</h3>
+            <p class="veiculos-barra">
+              <input type="search" id="buscaNoAnuncio" class="input" placeholder="Buscar" aria-label="Buscar nos veículos do anúncio">
+              <label><input type="checkbox" id="todosNoAnuncio"> Selecionar todos</label>
+              <span id="contagemNoAnuncio"></span>
+            </p>
+            <p id="avisoNoAnuncio"></p>
+            <div class="veiculos-resultado">
+              <table class="data-table data-table--responsive">
+                <thead><tr><th></th><th>Veículo</th><th>Posição</th><th>Observação</th></tr></thead>
+                <tbody id="linhasNoAnuncio"></tbody>
+              </table>
+            </div>
+            <div class="field">
+              <label class="field__label" for="notaNoAnuncio">Nova observação para os marcados</label>
+              <input type="text" id="notaNoAnuncio" class="input" maxlength="500">
+            </div>
+            <p class="veiculos-barra">
+              <button type="button" class="btn btn--secondary" data-mudar="posicao">Aplicar posições criadas</button>
+              <button type="button" class="btn btn--secondary" data-mudar="semPosicao">Tirar posições</button>
+              <button type="button" class="btn btn--secondary" data-mudar="nota">Salvar observação</button>
+              <button type="button" class="btn btn--quiet" data-mudar="remover">Remover do anúncio</button>
+            </p>
+            <div id="resultadoNoAnuncio" role="status"></div>
+          </div>
         </div>
       </section>
 
@@ -215,7 +241,8 @@
   <script src="../js/supabase-service.js?v=41"></script>
   <script src="../js/ml-anuncio-regras.js?v=5"></script>
   <script src="../js/ml-veiculos.js?v=2"></script>
-  <script src="../js/ml-envio-veiculos.js?v=3"></script>
+  <script src="../js/ml-no-anuncio.js?v=1"></script>
+  <script src="../js/ml-envio-veiculos.js?v=4"></script>
   <script src="../js/anunciar.js?v=10"></script>
   <script src="../js/sidebar.js?v=16"></script>
 </body>

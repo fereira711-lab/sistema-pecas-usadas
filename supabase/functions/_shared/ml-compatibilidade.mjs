@@ -1,6 +1,7 @@
-// Veículos compatíveis de um anúncio já publicado: conferir o que está no anúncio e enviar os da ficha.
+// Veículos compatíveis de um anúncio já publicado: ler o que está no anúncio, enviar os da ficha, alterar e remover.
 // Só por clique de uma pessoa. Um envio por vez, em lotes, sem repetir; cada lote é gravado ANTES de sair.
-// Recusa clara (4xx) libera novo envio; sem confirmação, trava. Nunca remove compatibilidade nem altera o anúncio.
+// Recusa clara (4xx) libera novo envio; envio sem confirmação trava. Alterar e remover só atingem compatibilidades
+// criadas pelo vendedor, marcadas pela pessoa; nada é removido sozinho e o anúncio em si não muda.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 
 const DOMINIO_VEICULOS = "MLB-CARS_AND_VANS";
@@ -82,7 +83,42 @@ function motivos(corpo) {
   return causas.length ? causas.slice(0, 8) : [texto(corpo?.message) || "O Mercado Livre não informou o motivo."];
 }
 
-const lerCompatibilidades = (ler, produtoId) => ler(`/user-products/${produtoId}/compatibilities?main_domain_id=${DOMINIO_VEICULOS}`);
+const lerCompatibilidades = (ler, produtoId, extra = "") => ler(`/user-products/${produtoId}/compatibilities?main_domain_id=${DOMINIO_VEICULOS}${extra}`);
+
+// Com observação e posição; se o Mercado Livre não aceitar a leitura detalhada, cai na simples.
+async function lerDetalhado(ler, produtoId) {
+  const detalhada = await lerCompatibilidades(ler, produtoId, "&extended=true");
+  if (detalhada.status === 200) return { ...detalhada, detalhada: true };
+  return { ...await lerCompatibilidades(ler, produtoId), detalhada: false };
+}
+
+export function lerLista(corpo) {
+  return (Array.isArray(corpo?.products) ? corpo.products : [])
+    .map(produto => ({
+      id: texto(produto?.catalog_product_id),
+      nome: texto(produto?.catalog_product_name) || texto(produto?.catalog_product_id),
+      origem: texto(produto?.source),
+      nota: texto(produto?.note),
+      restricoes: Array.isArray(produto?.restrictions) ? produto.restrictions : []
+    }))
+    .filter(produto => /^MLB\d+$/.test(produto.id));
+}
+
+export function nomesDasPosicoes(restricoes) {
+  return (Array.isArray(restricoes) ? restricoes : [])
+    .filter(item => item?.attribute_id === "POSITION")
+    .flatMap(item => Array.isArray(item.attribute_values) ? item.attribute_values : [])
+    .map(posicao => (Array.isArray(posicao?.values) ? posicao.values : []).map(valor => texto(valor?.value_name)).filter(Boolean).join(" "))
+    .filter(Boolean);
+}
+
+// O que a tela recebe. Só o que o vendedor criou pode ser alterado ou removido pela integração.
+const paraTela = lista => lista.map(item => ({
+  id: item.id, nome: item.nome, nota: item.nota, posicoes: nomesDasPosicoes(item.restricoes), editavel: item.origem === "SELLER"
+}));
+
+const mesmas = (a, b) => [...a].map(nome => nome.split(" ").sort().join(" ")).sort().join("|")
+  === [...b].map(nome => nome.split(" ").sort().join(" ")).sort().join("|");
 
 // O que o anúncio tem agora. null = não foi possível ler: nunca vira zero.
 function resumoDoAnuncio(resposta, item) {
@@ -94,10 +130,89 @@ function resumoDoAnuncio(resposta, item) {
   };
 }
 
+async function mudar({ banco, ler, buscar, autorizacao, registro, item, produtoId, pedido, agora }) {
+  const remover = pedido.acao === "remover";
+  const ids = pedido.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > MAXIMO || new Set(ids).size !== ids.length) return falha(400, "Marque os veículos.");
+
+  const mudaPosicao = !remover && pedido.posicoes !== undefined;
+  const mudaNota = !remover && pedido.nota !== undefined;
+  if (!remover && !mudaPosicao && !mudaNota) return falha(400, "Pedido inválido.");
+  const nota = mudaNota ? texto(pedido.nota) : "";
+  if (nota.length > MAX_OBSERVACAO) return falha(400, `A observação passa de ${MAX_OBSERVACAO} caracteres.`);
+  const guardadas = registro.resposta?.posicoes;
+  const opcoes = guardadas?.dominio === texto(item.domain_id) ? lerOpcoesDePosicao(guardadas.corpo) : [];
+  const restricoes = mudaPosicao ? montarRestricoes(pedido.posicoes, opcoes) : [];
+  if (!restricoes) return falha(400, "Posição inválida para esta peça. Confira o anúncio e escolha de novo.");
+
+  // O alvo é lido na hora: só altera o que está no anúncio e foi criado pelo vendedor.
+  const antes = await lerDetalhado(ler, produtoId);
+  if (antes.status !== 200) return falha(502, "Não foi possível ler os veículos do anúncio. Nada foi alterado.");
+  // Sem a leitura detalhada não há como preservar observação e posição atuais.
+  if (!remover && !antes.detalhada) return falha(502, "O Mercado Livre não devolveu observação e posição. Nada foi alterado.");
+  const lista = lerLista(antes.corpo);
+  const alvos = ids.map(id => lista.find(produto => produto.id === id));
+  if (alvos.some(alvo => !alvo || alvo.origem !== "SELLER")) return falha(409, "A lista do anúncio mudou ou há veículo do catálogo marcado. Confira de novo.");
+
+  const dono = await ler("/users/me");
+  if (dono.status !== 200 || String(dono.corpo?.id) !== CONTA_TESTE || !dono.corpo.tags?.includes("test_user")) {
+    return falha(409, "Não foi possível confirmar a conta de teste. Nada foi alterado.");
+  }
+
+  const produtos = alvos.map(alvo => remover ? { id: alvo.id } : {
+    id: alvo.id,
+    note: mudaNota ? nota : alvo.nota,
+    restrictions: mudaPosicao ? restricoes : alvo.restricoes
+  });
+  const corpo = { domain_id: DOMINIO_VEICULOS, category_id: texto(item.category_id), [remover ? "delete" : "update"]: { products: produtos } };
+  const em = new Date(agora).toISOString();
+  const anterior = registro.veiculos ?? { estado: "criado", enviados: [] };
+  if (!await banco.reservarEnvioDeVeiculos(registro.id, { ...anterior, estado: "enviando" })) {
+    return falha(409, "Há um envio em andamento ou sem confirmação. Confira o anúncio no Mercado Livre.");
+  }
+
+  const resposta = await chamar(buscar, `/user-products/${produtoId}/compatibilities`, {
+    method: "PUT",
+    headers: { ...autorizacao, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(corpo)
+  }, TEMPO_ENVIO_MS);
+
+  const aceita = [200, 201, 204].includes(resposta.status);
+  const recusada = resposta.status >= 400 && resposta.status < 500 && resposta.status !== 408 && resposta.status !== 409;
+  const alteracao = aceita ? "aceita" : recusada ? "recusada" : "sem_resposta";
+  // Repetir uma alteração ou remoção não duplica nada: o registro volta ao estado anterior.
+  await banco.atualizarAnuncio(registro.id, {
+    veiculos: { ...anterior, alteracao: { em, acao: pedido.acao, corpo, status: resposta.status, resposta: resposta.corpo } },
+    atualizado_em: em
+  });
+
+  const depois = await lerDetalhado(ler, produtoId);
+  const atual = depois.status === 200 ? lerLista(depois.corpo) : null;
+  // A resposta de aceite não basta: confere na leitura se a mudança aparece.
+  const confirmado = !aceita || !atual || (!remover && !depois.detalhada) ? null : ids.every(id => {
+    const produto = atual.find(entrada => entrada.id === id);
+    if (remover) return !produto;
+    return Boolean(produto)
+      && (!mudaNota || produto.nota === nota)
+      && (!mudaPosicao || mesmas(nomesDasPosicoes(produto.restricoes), nomesDasPosicoes(restricoes)));
+  });
+
+  return {
+    status: 200,
+    corpo: {
+      alteracao, confirmado,
+      erros: recusada ? motivos(resposta.corpo) : [],
+      lista: atual && paraTela(atual),
+      detalhada: depois.detalhada,
+      anuncio: atual ? resumoDoAnuncio(depois, item) : null
+    }
+  };
+}
+
 export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora = Date.now(), relogio = Date.now }) {
   const pecaId = Number(pedido?.pecaId);
   const acao = pedido?.acao;
-  if (!Number.isInteger(pecaId) || pecaId <= 0 || !["conferir", "enviar"].includes(acao)) return falha(400, "Pedido inválido.");
+  if (!Number.isInteger(pecaId) || pecaId <= 0 || !["conferir", "enviar", "alterar", "remover"].includes(acao)) return falha(400, "Pedido inválido.");
 
   const registro = await banco.lerEnvioDeVeiculos(pecaId);
   if (!registro || registro.estado !== "publicado" || !/^MLB\d+$/.test(texto(registro.item_id))) {
@@ -119,6 +234,10 @@ export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora 
   const produtoId = texto(item.user_product_id);
   if (!/^MLBU\d+$/.test(produtoId)) return falha(409, "O anúncio não tem o código de produto do vendedor. Informe os veículos no painel do Mercado Livre.");
 
+  if (acao === "alterar" || acao === "remover") {
+    return mudar({ banco, ler, buscar, autorizacao, registro, item, produtoId, pedido, agora });
+  }
+
   const ficha = await banco.lerVeiculosDaPeca(pecaId);
   const lista = (Array.isArray(ficha?.veiculos) ? ficha.veiculos : []).filter(veiculoValido);
   const anteriores = registro.veiculos?.enviados ?? [];
@@ -132,14 +251,16 @@ export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora 
       const lidas = await ler(`/catalog_compatibilities/restrictions/values?main_domain_id=${DOMINIO_VEICULOS}&secondary_domain_id=${dominio}`);
       posicoes = { dominio, status: lidas.status, corpo: lidas.corpo };
     }
-    const atuais = await lerCompatibilidades(ler, produtoId);
+    const atuais = await lerDetalhado(ler, produtoId);
     await banco.atualizarAnuncio(registro.id, { resposta: { ...registro.resposta, ...(posicoes ? { posicoes } : {}), compatibilidades: atuais } });
     return {
       status: 200,
       corpo: {
         envio: registro.veiculos?.estado ?? null, enviados: anteriores.length, pendentes: pendentes.length,
         posicoes: posicoes?.status === 200 ? lerOpcoesDePosicao(posicoes.corpo) : null,
-        anuncio: resumoDoAnuncio(atuais, item)
+        anuncio: resumoDoAnuncio(atuais, item),
+        lista: atuais.status === 200 ? paraTela(lerLista(atuais.corpo)) : null,
+        detalhada: atuais.detalhada
       }
     };
   }
