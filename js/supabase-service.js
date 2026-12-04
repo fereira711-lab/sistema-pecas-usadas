@@ -1462,7 +1462,7 @@
     if (!cliente) return null;
 
     const { data, error } = await cliente.from("ml_anuncios")
-      .select("estado, item_id, link")
+      .select("estado, item_id, link, situacao:resposta->situacao")
       .eq("peca_id", pecaId)
       .in("estado", ["enviando", "publicado", "sem_resposta"])
       .maybeSingle();

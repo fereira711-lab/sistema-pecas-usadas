@@ -90,7 +90,36 @@
     tipoAnuncio.innerHTML = `<option value="">${inicial}</option>${tipos.map(item => `<option value="${escaparHtml(item.id)}">${escaparHtml(item.nome)}</option>`).join("")}`;
   }
 
+  function mostrarSituacao() {
+    const publicado = anuncio?.estado === "publicado";
+    const situacao = anuncio?.situacao;
+    el("acompanhamento").hidden = !publicado;
+    el("situacaoAnuncio").textContent = situacao ? regras.resumirSituacao(situacao) : "";
+    el("botaoDescricao").hidden = !(publicado && situacao?.descricao === "nao");
+  }
+
+  async function consultar(acao) {
+    if (acao === "descricao" && !window.confirm("Enviar a descrição deste anúncio ao Mercado Livre?")) return;
+    const botoes = [el("botaoSituacao"), el("botaoDescricao")];
+    botoes.forEach(botao => { botao.disabled = true; });
+    avisar("Consultando o Mercado Livre…");
+    try {
+      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao });
+      anuncio.situacao = resposta.situacao;
+      mostrarSituacao();
+      avisar(resposta.aviso || "Situação atualizada.", "success");
+    } catch (erro) {
+      console.error("Erro ao consultar o anúncio:", erro);
+      // Depois de uma falha, o envio só volta a ser oferecido após uma nova leitura.
+      if (acao === "descricao") el("botaoDescricao").hidden = true;
+      avisar(erro.message || "Não foi possível consultar.");
+    } finally {
+      botoes.forEach(botao => { botao.disabled = false; });
+    }
+  }
+
   function mostrarAnuncio() {
+    mostrarSituacao();
     if (!anuncio) return;
     el("resultadoPublicacao").innerHTML = anuncio.estado === "publicado"
       ? `<p><span class="pill pill--success">Publicado</span> ${escaparHtml(anuncio.item_id)}${/^https:\/\//.test(anuncio.link || "") ? ` · <a href="${escaparHtml(anuncio.link)}" target="_blank" rel="noopener">Ver no Mercado Livre</a>` : ""}</p>`
@@ -293,5 +322,7 @@
   campos.addEventListener("input", conferir);
   tipoAnuncio.addEventListener("change", conferir);
   botaoPublicar.addEventListener("click", publicar);
+  el("botaoSituacao").addEventListener("click", () => consultar("situacao"));
+  el("botaoDescricao").addEventListener("click", () => consultar("descricao"));
   document.addEventListener("auth:sessao-ok", carregar);
 })();
