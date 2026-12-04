@@ -1,5 +1,5 @@
 // Anúncio já publicado: ler a situação, enviar a descrição que faltou, pausar, reativar, acompanhar o estoque
-// e editar preço e descrição.
+// e editar o anúncio (preço, descrição e, por ml-editar.mjs, título, fotos, características, venda e envio).
 // Tudo parte de uma ação de uma pessoa: um clique ou o registro de uma venda ("sincronizar").
 // A leitura não altera nada; cada escrita é uma tentativa, sem repetir. A descrição só sai quando o
 // Mercado Livre confirma que o anúncio está sem ela. "sincronizar" só pausa (estoque zerado) ou reduz a
@@ -7,6 +7,7 @@
 // mudou no Mercado Livre depois da leitura que ela viu. Nunca encerra nem apaga.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 import { linhaDeTentativa, linhasDeMudanca } from "./ml-historico.mjs";
+import { lerCampos, lerSecoes, montarPassos, retratoDosCampos } from "./ml-editar.mjs";
 
 const TEMPO_ENVIO_MS = 30 * 1000;
 const MAX_DESCRICAO = 5000;
@@ -42,8 +43,10 @@ function lerEdicao(pedido) {
   if (novoTexto === "") return { erro: "A descrição não pode ficar vazia." };
   if (novoTexto && novoTexto.length > MAX_DESCRICAO) return { erro: `A descrição passa de ${MAX_DESCRICAO} caracteres.` };
   if (novoTexto && /<\/?[a-z][^>]*>/i.test(novoTexto)) return { erro: "A descrição deve ser só texto, sem HTML." };
-  if (preco === null && novoTexto === null) return { erro: "Nada foi alterado." };
-  return { preco, descricao: novoTexto };
+  const secoes = lerSecoes(pedido);
+  if (secoes?.erro) return secoes;
+  if (preco === null && novoTexto === null && !secoes) return { erro: "Nada foi alterado." };
+  return { preco, descricao: novoTexto, secoes };
 }
 
 // Automação de preço do Mercado Livre. 404 = não há; resposta que não permite afirmar = "indefinida".
@@ -110,6 +113,7 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
     descricao,
     ...(descricao === "indefinida" ? {} : { textoDescricao: textoAtual }),
     automacao,
+    ...retratoDosCampos(item.corpo),
     alteradaEm: texto(item.corpo.last_updated),
     lidaEm: new Date(agora).toISOString()
   });
@@ -144,8 +148,8 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
   };
 
   // Uma escrita no anúncio. A situação vem da releitura, não da resposta do envio.
-  const alterar = async (corpo, conferiu, feito) => {
-    const envio = await escrever("PUT", caminho, corpo);
+  const alterar = async (corpo, conferiu, feito, metodo = "PUT", destino = caminho) => {
+    const envio = await escrever(metodo, destino, corpo);
     const relido = await ler(caminho);
     const lido = relido.status === 200 && Boolean(relido.corpo);
     item = lido ? relido : { status: relido.status, corpo: {} };
@@ -242,7 +246,13 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
     if (mudaTexto && texto(pedido.conferido?.descricao).replaceAll("\r\n", "\n") !== textoAtual) {
       return falha(409, "A descrição no Mercado Livre mudou. Atualize antes de salvar. Nada foi enviado.");
     }
-    if (!mudaPreco && !mudaTexto) {
+    let passos = [];
+    if (edicao.secoes) {
+      const montados = await montarPassos({ secoes: edicao.secoes, item: item.corpo, conferido: pedido.conferido, caminho, ler, banco, pecaId, env });
+      if (montados.erro) return falha(montados.status, montados.erro);
+      passos = montados.passos;
+    }
+    if (!mudaPreco && !mudaTexto && !passos.length) {
       aviso = "O anúncio já está assim. Nada foi enviado.";
     } else {
       if (!await contaConfere()) return falha(409, SEM_CONTA);
@@ -251,6 +261,13 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
         confirmado.preco = edicao.preco;
         feitos.push(aviso);
       }
+      // Um passo de cada vez: o primeiro que falhar para os seguintes.
+      for (const passo of passos) {
+        if (!ok) break;
+        if (await alterar(passo.corpo, passo.conferiu, passo.feito, passo.metodo, passo.destino)) confirmado.anuncio = true;
+        feitos.push(aviso);
+      }
+      aviso = feitos.join(" ") || aviso;
       // A descrição só sai se o preço não falhou: um problema de cada vez.
       if (mudaTexto && ok) {
         const existe = descricao === "sim";
@@ -280,14 +297,23 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
   const gravar = { atualizado_em: situacao.lidaEm };
   if (!historicoFalhou || !base) gravar.resposta = { ...registro.resposta, situacao };
   if (confirmado.preco !== undefined) gravar.preco = confirmado.preco;
-  if (confirmado.preco !== undefined || confirmado.descricao !== undefined) {
+  // O que mudou por passo vem da releitura, para a lista mostrar o tipo e a garantia atuais.
+  const relido = confirmado.anuncio && item.status === 200;
+  if (relido && situacao.titulo) gravar.titulo = situacao.titulo;
+  if (confirmado.preco !== undefined || confirmado.descricao !== undefined || relido) {
+    const anuncio = {
+      ...(confirmado.preco !== undefined ? { price: confirmado.preco } : {}),
+      ...(relido && item.corpo.listing_type_id ? { listing_type_id: item.corpo.listing_type_id } : {}),
+      ...(relido && Array.isArray(item.corpo.sale_terms) ? { sale_terms: item.corpo.sale_terms } : {})
+    };
     gravar.enviado = {
       ...registro.enviado,
       ...(confirmado.descricao !== undefined ? { descricao: confirmado.descricao } : {}),
-      ...(confirmado.preco !== undefined ? { anuncio: { ...registro.enviado?.anuncio, price: confirmado.preco } } : {})
+      ...(Object.keys(anuncio).length ? { anuncio: { ...registro.enviado?.anuncio, ...anuncio } } : {})
     };
   }
   await banco.atualizarAnuncio(registro.id, gravar);
 
-  return { status: 200, corpo: { situacao, aviso, ok, mudou, textoDescricao: textoAtual, precoAlterado: confirmado.preco ?? null, historicoFalhou } };
+  const campos = item.status === 200 ? lerCampos(item.corpo) : null;
+  return { status: 200, corpo: { situacao, aviso, ok, mudou, textoDescricao: textoAtual, campos, precoAlterado: confirmado.preco ?? null, historicoFalhou } };
 }

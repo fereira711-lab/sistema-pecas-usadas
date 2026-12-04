@@ -7,7 +7,11 @@
     paid: "pago", confirmed: "confirmado", cancelled: "cancelado", payment_required: "aguardando pagamento",
     payment_in_process: "pagamento em análise", partially_paid: "pago em parte", partially_refunded: "reembolsado em parte", invalid: "invalidado"
   };
-  const CAMPOS = { status: "situação", preco: "preço", quantidade: "quantidade", titulo: "título", fotos: "fotos", descricao: "descrição", automacao: "automação de preço" };
+  const CAMPOS = {
+    status: "situação", preco: "preço", quantidade: "quantidade", titulo: "título", fotos: "fotos", descricao: "descrição", automacao: "automação de preço",
+    tipo: "tipo de anúncio", garantia: "garantia", retirada: "retirada", condicao: "condição", caracteristicas: "características"
+  };
+  const TIPOS = { gold_special: "Clássico", gold_pro: "Premium", free: "Grátis" };
   const TENTATIVAS = { pausar: "pausar", reativar: "reativar", sincronizar: "ajustar ao estoque", descricao: "enviar a descrição", editar: "editar" };
 
   const moeda = valor => window.moedaUtils.formatarMoedaBR(Number(valor));
@@ -43,6 +47,11 @@
     if (campo === "titulo") return { texto: `Título: "${antes}" → "${depois}"` };
     if (campo === "fotos") return { texto: antes === depois ? `Fotos trocadas ou reordenadas (${depois})` : `Fotos: ${antes} → ${depois}` };
     if (campo === "descricao") return { texto: "Descrição alterada", textos: { antes: antes || "(sem descrição)", depois: depois || "(sem descrição)" } };
+    if (campo === "tipo") return { texto: `Tipo de anúncio: ${TIPOS[antes] || antes} → ${TIPOS[depois] || depois}` };
+    if (campo === "garantia") return { texto: `Garantia: ${antes} → ${depois}` };
+    if (campo === "retirada") return { texto: `Retirar pessoalmente: ${antes === "sim" ? "oferece" : "não oferece"} → ${depois === "sim" ? "oferece" : "não oferece"}` };
+    if (campo === "condicao") return { texto: `Condição: ${antes} → ${depois}` };
+    if (campo === "caracteristicas") return { texto: "Características alteradas", textos: { antes, depois } };
     if (campo === "automacao") return { texto: `Automação de preço: ${automacao(antes)} → ${automacao(depois)}` };
     return { texto: `${nomeDoCampo(campo)}: ${antes} → ${depois}` };
   }

@@ -15,15 +15,33 @@ const CAMPOS = [
   ["titulo", leitura => leitura.titulo || null],
   ["fotos", leitura => (leitura.fotosIds ? leitura.fotosIds.length : null), leitura => leitura.fotosIds?.join(",")],
   ["descricao", leitura => (["sim", "nao"].includes(leitura.descricao) ? leitura.textoDescricao ?? null : null)],
-  ["automacao", leitura => (["sim", "nao"].includes(leitura.automacao?.tem) ? [leitura.automacao.tem, leitura.automacao.status].filter(Boolean).join(":") : null)]
+  ["automacao", leitura => (["sim", "nao"].includes(leitura.automacao?.tem) ? [leitura.automacao.tem, leitura.automacao.status].filter(Boolean).join(":") : null)],
+  ["tipo", leitura => leitura.tipo || null],
+  ["garantia", leitura => leitura.garantia || null],
+  ["retirada", leitura => leitura.retirada || null],
+  ["condicao", leitura => leitura.condicao || null]
 ];
 
+// Cada característica é [id, nome, valor]. A linha do histórico leva só as que mudaram.
+function compararCaracteristicas(antes, depois) {
+  if (!Array.isArray(antes.caracteristicas) || !Array.isArray(depois.caracteristicas)) return [];
+  const [a, d] = [antes, depois].map(leitura => new Map(leitura.caracteristicas.map(([id, nome, valor]) => [id, { nome, valor }])));
+  const mudadas = [...new Set([...a.keys(), ...d.keys()])].sort()
+    // A condição tem linha própria.
+    .filter(id => id !== "ITEM_CONDITION" && (a.get(id)?.valor || "") !== (d.get(id)?.valor || ""));
+  if (!mudadas.length) return [];
+  const escrever = lado => mudadas.map(id => `${(d.get(id) || a.get(id)).nome}: ${lado.get(id)?.valor || "(vazio)"}`).join("; ");
+  const [textoAntes, textoDepois] = [escrever(a), escrever(d)];
+  return [{ campo: "caracteristicas", antes: textoAntes, depois: textoDepois, assinatura: [textoAntes, textoDepois] }];
+}
+
 export function compararLeituras(antes, depois) {
-  return CAMPOS.flatMap(([campo, valor, assinatura = valor]) => {
+  const campos = CAMPOS.flatMap(([campo, valor, assinatura = valor]) => {
     const [a, d] = [valor(antes), valor(depois)];
     if (a === null || d === null || assinatura(antes) === assinatura(depois)) return [];
     return [{ campo, antes: String(a), depois: String(d), assinatura: [String(assinatura(antes)), String(assinatura(depois))] }];
   });
+  return [...campos, ...compararCaracteristicas(antes, depois)];
 }
 
 // "base" é a leitura que estava gravada: ela entra na chave, para o mesmo fato visto duas vezes

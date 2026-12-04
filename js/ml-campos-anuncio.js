@@ -59,11 +59,11 @@
     const lido = anuncio?.situacao || {};
     const inteiro = valor => (Number.isInteger(valor) ? String(valor) : "—");
     if (id === "preco") return typeof lido.preco === "number" ? window.moedaUtils.formatarMoedaBR(lido.preco) : "—";
-    if (id === "tipo") return window.mlAnuncios.nomeDoTipo(anuncio?.tipo);
+    if (id === "tipo") return window.mlAnuncios.nomeDoTipo(lido.tipo || anuncio?.tipo);
     if (id === "noanuncio") return inteiro(lido.quantidade);
-    if (id === "condicao") return CONDICOES[peca?.condicao] || "—";
+    if (id === "condicao") return lido.condicao || CONDICOES[peca?.condicao] || "—";
     if (id === "categoria") return categoria(peca);
-    if (id === "garantia") return garantia(anuncio?.termos);
+    if (id === "garantia") return lido.garantia || garantia(anuncio?.termos);
     if (id === "vendas") return inteiro(lido.vendidos);
     if (id === "leitura") return lido.lidaEm ? new Date(lido.lidaEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—";
     return "";

@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/base.css?v=16">
   <link rel="stylesheet" href="../css/ml-veiculos.css?v=2">
-  <link rel="stylesheet" href="../css/ml-anuncios.css?v=4">
+  <link rel="stylesheet" href="../css/ml-anuncios.css?v=5">
 </head>
 <body data-auth="protected" class="auth-checking ui-v2">
   <main class="page">
@@ -64,7 +64,19 @@
         </section>
       </div>
 
-      <section class="card" id="abaEditar" aria-labelledby="tituloEditar" hidden>
+      <div id="abaEditar" hidden>
+      <p class="acoes-anuncio parte-edicao"><span class="field__hint">Cada parte salva sozinha, com confirmação.</span> <button type="button" id="botaoLerEdicao" class="btn btn--secondary">Ler de novo</button></p>
+
+      <section class="card parte-edicao" aria-labelledby="tituloParteTitulo">
+        <h2 class="card__title" id="tituloParteTitulo">Título</h2>
+        <div class="field">
+          <input id="tituloEdicao" class="input" type="text" maxlength="60" autocomplete="off" aria-labelledby="tituloParteTitulo">
+          <span class="field__hint" id="avisoTitulo"></span>
+        </div>
+        <p class="acoes-anuncio"><button type="button" id="botaoSalvarTitulo" class="btn btn--primary" disabled>Salvar título</button></p>
+      </section>
+
+      <section class="card parte-edicao" aria-labelledby="tituloEditar">
         <h2 class="card__title" id="tituloEditar">Preço e descrição</h2>
         <div class="field">
           <label class="field__label" for="precoAnuncio">Preço no Mercado Livre (R$)</label>
@@ -77,10 +89,83 @@
           <textarea id="textoDescricao" class="input" rows="10" maxlength="5000"></textarea>
         </div>
         <p class="acoes-anuncio">
-          <button type="button" id="botaoSalvarEdicao" class="btn btn--primary" disabled>Salvar no Mercado Livre</button>
-          <button type="button" id="botaoLerEdicao" class="btn btn--secondary">Ler de novo</button>
+          <button type="button" id="botaoSalvarEdicao" class="btn btn--primary" disabled>Salvar preço e descrição</button>
         </p>
       </section>
+
+      <section class="card parte-edicao" aria-labelledby="tituloParteFotos">
+        <h2 class="card__title" id="tituloParteFotos">Fotos</h2>
+        <div class="fotos-edicao" id="fotosDoAnuncio"></div>
+        <div id="blocoFotosDaPeca" hidden>
+          <p class="card__subtitle">Fotos salvas na peça. Fotos que já estão no anúncio podem aparecer aqui também.</p>
+          <div class="fotos-edicao" id="fotosDaPeca"></div>
+        </div>
+        <p class="acoes-anuncio">
+          <button type="button" id="botaoNovaFoto" class="btn btn--secondary">Adicionar fotos</button>
+          <button type="button" id="botaoSalvarFotos" class="btn btn--primary" disabled>Enviar fotos ao anúncio</button>
+        </p>
+        <input id="arquivoNovaFoto" class="sr-only" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
+      </section>
+
+      <section class="card parte-edicao" aria-labelledby="tituloParteCaracteristicas">
+        <h2 class="card__title" id="tituloParteCaracteristicas">Características</h2>
+        <p class="card__subtitle" id="categoriaEdicao"></p>
+        <div class="field">
+          <label class="field__label" for="condicaoEdicao">Condição da peça</label>
+          <select id="condicaoEdicao" class="select">
+            <option value="">Escolha a condição</option>
+            <option value="novo">Novo</option>
+            <option value="usado">Usado</option>
+            <option value="recondicionado">Recondicionado</option>
+          </select>
+          <span class="field__hint" id="avisoCondicao"></span>
+        </div>
+        <div class="field-grid" id="obrigatoriosEdicao"></div>
+        <details id="blocoOpcionaisEdicao" hidden>
+          <summary id="resumoOpcionaisEdicao">Mais características</summary>
+          <div class="field-grid" id="opcionaisEdicao"></div>
+        </details>
+        <p class="acoes-anuncio"><button type="button" id="botaoSalvarCaracteristicas" class="btn btn--primary" disabled>Salvar características</button></p>
+      </section>
+
+      <section class="card parte-edicao" aria-labelledby="tituloParteVenda">
+        <h2 class="card__title" id="tituloParteVenda">Venda e envio</h2>
+        <div class="field-grid">
+          <div class="field">
+            <label class="field__label" for="tipoEdicao">Tipo de anúncio</label>
+            <select id="tipoEdicao" class="select"></select>
+            <span class="field__hint">O Mercado Livre limita a troca do tipo.</span>
+          </div>
+          <div class="field">
+            <label class="field__label" for="garantiaEdicao">Garantia</label>
+            <select id="garantiaEdicao" class="select"></select>
+          </div>
+          <div class="field" id="campoPrazoEdicao" hidden>
+            <label class="field__label" for="prazoEdicao">Prazo da garantia</label>
+            <input id="prazoEdicao" class="input" type="number" min="1" max="999" step="1">
+            <select id="unidadeEdicao" class="select" aria-label="Unidade do prazo"></select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="retiradaEdicao">Retirar pessoalmente</label>
+            <select id="retiradaEdicao" class="select">
+              <option value="">Não informado</option>
+              <option value="sim">Ofereço</option>
+              <option value="nao">Não ofereço</option>
+            </select>
+          </div>
+        </div>
+        <h3>Embalagem</h3>
+        <p class="card__subtitle">Fica gravada na peça e vai para o anúncio.</p>
+        <div class="field-grid" id="embalagemEdicao">
+          <div class="field"><label class="field__label" for="alturaEdicao">Altura (cm)</label><input id="alturaEdicao" class="input" type="number" min="1" max="200" step="1" data-medida="altura"></div>
+          <div class="field"><label class="field__label" for="larguraEdicao">Largura (cm)</label><input id="larguraEdicao" class="input" type="number" min="1" max="200" step="1" data-medida="largura"></div>
+          <div class="field"><label class="field__label" for="comprimentoEdicao">Comprimento (cm)</label><input id="comprimentoEdicao" class="input" type="number" min="1" max="200" step="1" data-medida="comprimento"></div>
+          <div class="field"><label class="field__label" for="pesoEdicao">Peso com a embalagem (kg)</label><input id="pesoEdicao" class="input" type="number" min="0.001" max="70" step="0.001" data-medida="peso"></div>
+        </div>
+        <label class="field__hint"><input type="checkbox" id="enviarEmbalagem"> Enviar a embalagem ao anúncio</label>
+        <p class="acoes-anuncio"><button type="button" id="botaoSalvarVenda" class="btn btn--primary" disabled>Salvar venda e envio</button></p>
+      </section>
+      </div>
 
       <section class="card" id="abaHistorico" aria-labelledby="tituloHistorico" hidden>
         <h2 class="card__title" id="tituloHistorico">Histórico</h2>
@@ -208,12 +293,14 @@
   <script src="../js/supabase-service.js?v=45"></script>
   <script src="../js/ml-anuncio-regras.js?v=8"></script>
   <script src="../js/ml-anuncios-comum.js?v=3"></script>
-  <script src="../js/ml-historico-tela.js?v=1"></script>
-  <script src="../js/ml-campos-anuncio.js?v=1"></script>
+  <script src="../js/ml-historico-tela.js?v=2"></script>
+  <script src="../js/ml-campos-anuncio.js?v=2"></script>
   <script src="../js/ml-veiculos.js?v=2"></script>
   <script src="../js/ml-no-anuncio.js?v=3"></script>
   <script src="../js/ml-envio-veiculos.js?v=4"></script>
-  <script src="../js/anuncio.js?v=8"></script>
+  <script src="../js/ml-campos-categoria.js?v=1"></script>
+  <script src="../js/ml-editar-anuncio.js?v=1"></script>
+  <script src="../js/anuncio.js?v=9"></script>
   <script src="../js/sidebar.js?v=18"></script>
 </body>
 </html>

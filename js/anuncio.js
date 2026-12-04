@@ -178,11 +178,17 @@
     el("abaHistorico").hidden = botao.dataset.aba !== "historico";
     el("abaVeiculos").hidden = botao.dataset.aba !== "veiculos";
     el("botaoCampos").hidden = botao.dataset.aba !== "resumo";
-    if (botao.dataset.aba === "editar" && !lido) atualizar();
+    if (botao.dataset.aba === "editar") {
+      if (lido) window.mlEditarAnuncio.abrir();
+      else atualizar({ forcar: true });
+    }
     if (botao.dataset.aba === "historico") carregarHistorico();
   }
 
-  function preencherEdicao(resposta) {
+  // "forcar" vazio preserva o que a pessoa digitou e ainda não enviou.
+  function preencherEdicao(resposta, forcar = []) {
+    window.mlEditarAnuncio.preencher(resposta, forcar);
+    if (!forcar.includes("preco") && alteracoes()) return;
     lido = { preco: resposta.situacao.preco, descricao: resposta.textoDescricao || "" };
     el("precoAnuncio").value = lido.preco ?? "";
     el("textoDescricao").value = lido.descricao;
@@ -204,10 +210,10 @@
   const conferirEdicao = () => { el("botaoSalvarEdicao").disabled = !alteracoes(); };
 
   // Lê o anúncio no Mercado Livre sem alterar nada; os campos só são preenchidos com o que está lá agora.
-  function atualizar({ recado = false } = {}) {
+  function atualizar({ recado = false, forcar = false } = {}) {
     if (anuncio.estado !== "publicado") return null;
     leitura ??= (async () => {
-      lido = null;
+      if (forcar) lido = null;
       conferirEdicao();
       el("botaoLerEdicao").disabled = true;
       el("botaoSituacao").disabled = true;
@@ -216,7 +222,7 @@
       try {
         const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "situacao" });
         anuncio.situacao = resposta.situacao;
-        preencherEdicao(resposta);
+        preencherEdicao(resposta, forcar ? window.mlEditarAnuncio.TODAS : []);
         mostrar();
         if (!recado) avisar(comHistorico(resposta, ""));
         carregarHistorico();
@@ -230,6 +236,24 @@
       }
     })();
     return leitura;
+  }
+
+  // Uma parte do anúncio salva sozinha (título, fotos, características, venda e envio).
+  async function salvarParte(parte, mudancas, conferido) {
+    avisar("Enviando ao Mercado Livre…");
+    try {
+      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "editar", ...mudancas, conferido });
+      anuncio.situacao = resposta.situacao;
+      const deuCerto = resposta.ok !== false && !resposta.historicoFalhou;
+      // Se algo falhou, o que a pessoa escolheu continua na tela; "Ler de novo" traz o atual.
+      if (resposta.ok !== false) preencherEdicao(resposta, [parte]);
+      mostrar();
+      avisar(comHistorico(resposta, resposta.aviso || "Anúncio atualizado."), deuCerto ? "success" : "");
+      carregarHistorico();
+    } catch (erro) {
+      console.error("Erro ao editar o anúncio:", erro);
+      avisar(erro.message || "Não foi possível salvar. Clique em Ler de novo antes de tentar outra vez.");
+    }
   }
 
   async function salvarEdicao() {
@@ -262,7 +286,7 @@
         }
       }
       // Se algo falhou, o que a pessoa digitou continua na tela; "Ler de novo" traz o atual.
-      if (resposta.ok !== false) preencherEdicao(resposta);
+      if (resposta.ok !== false) preencherEdicao(resposta, ["preco"]);
       else lido = null;
       mostrar();
       avisar(aviso, deuCerto ? "success" : "");
@@ -337,7 +361,8 @@
   el("botaoMarcarVisto").addEventListener("click", marcarVisto);
   el("precoAnuncio").addEventListener("input", conferirEdicao);
   el("textoDescricao").addEventListener("input", conferirEdicao);
-  el("botaoLerEdicao").addEventListener("click", () => atualizar());
+  el("botaoLerEdicao").addEventListener("click", () => atualizar({ forcar: true }));
+  window.mlEditarAnuncio.iniciar({ obterPeca: () => peca, salvar: salvarParte, avisar });
   el("botaoSalvarEdicao").addEventListener("click", salvarEdicao);
   Object.entries(BOTOES).forEach(([id, acao]) => el(id).addEventListener("click", () => agir(acao)));
   document.addEventListener("auth:sessao-ok", carregar);

@@ -1,6 +1,6 @@
 // Publicação de um anúncio. Uma tentativa, sem repetir: o envio fica gravado ANTES de sair, e um
 // resultado sem confirmação trava a peça (o índice único do banco impede um segundo envio).
-// Nunca encerra, apaga nem altera anúncio. Condição, preço, estoque, fotos e embalagem vêm do banco, não da tela.
+// Nunca encerra, apaga nem altera anúncio (a edição fica em ml-anuncio.mjs). Condição, preço, estoque, fotos e embalagem vêm do banco, não da tela.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 import { detalharCategoria } from "./ml-preparar.mjs";
 
@@ -10,7 +10,7 @@ const TEMPO_ENVIO_MS = 30 * 1000;
 const MAX_DESCRICAO = 5000;
 const MAX_VALOR = 255;
 // Resposta "Não se aplica" de uma característica opcional.
-const NAO_SE_APLICA = { value_id: "-1", value_name: null };
+export const NAO_SE_APLICA = { value_id: "-1", value_name: null };
 // Embalagem: o Mercado Livre descarta o número sem a unidade (provado na conta de teste, na Vitrine).
 const EMBALAGEM = [
   ["altura", "SELLER_PACKAGE_HEIGHT", "cm"],
@@ -27,17 +27,17 @@ function falha(status, erro, erros) {
   return { status, corpo: erros ? { erro, erros } : { erro } };
 }
 
-function atributo(item, valor) {
+export function atributo(item, valor) {
   const oficial = item.valores.find(opcao => opcao.nome.toLowerCase() === valor.toLowerCase());
   return oficial ? { id: item.id, value_id: oficial.id } : { id: item.id, value_name: valor };
 }
 
-function fotosDaPeca(peca) {
+export function fotosDaPeca(peca) {
   return [peca.imagemUrl, ...(peca.fotosExtras || [])].map(texto).filter(Boolean);
 }
 
 // Os quatro valores ou nenhum. null = incompleta.
-function montarEmbalagem(embalagem) {
+export function montarEmbalagem(embalagem) {
   const preenchidos = EMBALAGEM.filter(([campo]) => Number(embalagem?.[campo]) > 0);
   if (!preenchidos.length) return [];
   if (preenchidos.length < EMBALAGEM.length) return null;
@@ -58,7 +58,7 @@ function montarAtributos({ obrigatorios, opcionais }, pedido, peca) {
 }
 
 // Garantia é opcional. null = não informada. { erro } = incompleta ou fora do que a categoria aceita.
-function montarGarantia(aceita, pedida) {
+export function montarGarantia(aceita, pedida) {
   if (!texto(pedida?.tipo)) return null;
   const tipo = aceita?.tipos.find(item => item.id === pedida.tipo);
   if (!tipo) return { erro: "Escolha um tipo de garantia aceito pela categoria." };
