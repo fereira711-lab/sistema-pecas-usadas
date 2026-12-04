@@ -106,7 +106,8 @@ export async function detalharCategoria(ler, categoriaId, contaId) {
         id: categoriaId,
         caminho,
         aceitaAnuncio: folha && ajustes.listing_allowed === true && ajustes.status === "enabled",
-        maxTitulo: Math.min(Number(ajustes.max_title_length) || MAX_TITULO_PAINEL, MAX_TITULO_PAINEL)
+        maxTitulo: Math.min(Number(ajustes.max_title_length) || MAX_TITULO_PAINEL, MAX_TITULO_PAINEL),
+        maxFotos: Number(ajustes.max_pictures_per_item) || null
       },
       tiposAnuncio,
       garantia: termos.status === 200 ? lerGarantia(termos.corpo) : null,

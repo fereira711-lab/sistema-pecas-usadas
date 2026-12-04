@@ -44,11 +44,35 @@
       </section>
 
       <section class="card" aria-labelledby="tituloFoto">
-        <h2 class="card__title" id="tituloFoto">Foto</h2>
+        <h2 class="card__title" id="tituloFoto">Fotos</h2>
         <p id="situacaoFoto"></p>
-        <p><img id="previaFoto" alt="Foto da peça" width="240" hidden></p>
-        <p><button type="button" id="botaoFoto" class="btn btn--secondary">Adicionar foto</button></p>
-        <input id="arquivoFoto" class="sr-only" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+        <div class="field-grid field-grid--3" id="listaFotos"></div>
+        <p><button type="button" id="botaoFoto" class="btn btn--secondary">Adicionar fotos</button></p>
+        <input id="arquivoFoto" class="sr-only" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
+      </section>
+
+      <section class="card" aria-labelledby="tituloEmbalagem">
+        <h2 class="card__title" id="tituloEmbalagem">Embalagem</h2>
+        <p class="card__subtitle">Medidas e peso do pacote pronto para envio. Ficam gravados na peça.</p>
+        <div class="field-grid" id="camposEmbalagem">
+          <div class="field">
+            <label class="field__label" for="embalagemAltura">Altura (cm)</label>
+            <input id="embalagemAltura" class="input" type="number" min="1" max="200" step="1" data-medida="altura">
+          </div>
+          <div class="field">
+            <label class="field__label" for="embalagemLargura">Largura (cm)</label>
+            <input id="embalagemLargura" class="input" type="number" min="1" max="200" step="1" data-medida="largura">
+          </div>
+          <div class="field">
+            <label class="field__label" for="embalagemComprimento">Comprimento (cm)</label>
+            <input id="embalagemComprimento" class="input" type="number" min="1" max="200" step="1" data-medida="comprimento">
+          </div>
+          <div class="field">
+            <label class="field__label" for="embalagemPeso">Peso com a embalagem (gramas)</label>
+            <input id="embalagemPeso" class="input" type="number" min="1" max="70000" step="1" data-medida="peso">
+            <span class="field__hint">10 kg = 10000</span>
+          </div>
+        </div>
       </section>
 
       <section class="card" aria-labelledby="tituloCategoria">
@@ -102,6 +126,7 @@
         <p><span id="situacaoPreparo" class="pill pill--warning">Incompleto</span></p>
         <ul id="listaPendencias"></ul>
         <p>
+          <button type="button" id="botaoSalvarFicha" class="btn btn--secondary">Salvar ficha</button>
           <button type="button" id="botaoValidar" class="btn btn--secondary" disabled>Conferir no Mercado Livre</button>
           <button type="button" id="botaoPublicar" class="btn btn--primary" disabled>Publicar na conta de teste</button>
         </p>
@@ -122,9 +147,9 @@
   <script src="../js/supabase-config.js?v=6"></script>
   <script src="../js/auth.js?v=6"></script>
   <script src="../js/moeda-utils.js?v=2"></script>
-  <script src="../js/supabase-service.js?v=40"></script>
-  <script src="../js/ml-anuncio-regras.js?v=4"></script>
-  <script src="../js/anunciar.js?v=5"></script>
+  <script src="../js/supabase-service.js?v=41"></script>
+  <script src="../js/ml-anuncio-regras.js?v=5"></script>
+  <script src="../js/anunciar.js?v=6"></script>
   <script src="../js/sidebar.js?v=16"></script>
 </body>
 </html>

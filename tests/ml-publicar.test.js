@@ -101,6 +101,22 @@ test("publicar: envia ficha, não se aplica, SKU, garantia e retirada", async ()
   assert.equal(semPrazo.escritas().length, 0);
 });
 
+test("publicar: envia todas as fotos e a embalagem com unidade", async () => {
+  const outra = "https://projeto.exemplo/storage/v1/object/public/pecas/b.png";
+  const falso = cenario({ peca: { ...PECA, fotosExtras: [outra], embalagem: { altura: 30, largura: 45, comprimento: 30, peso: 10000 } } });
+  await falso.publicar();
+  const anuncio = falso.escritas()[0].corpo;
+
+  assert.deepEqual(anuncio.pictures, [{ source: PECA.imagemUrl }, { source: outra }]);
+  assert.deepEqual(anuncio.attributes.filter(item => item.id.startsWith("SELLER_PACKAGE")).map(item => item.value_name), ["30 cm", "45 cm", "30 cm", "10000 g"]);
+
+  for (const extra of [{ embalagem: { altura: 30 } }, { fotosExtras: ["https://outro.exemplo/b.png"] }]) {
+    const recusado = cenario({ peca: { ...PECA, ...extra } });
+    assert.equal((await recusado.publicar()).status, 400);
+    assert.equal(recusado.escritas().length, 0);
+  }
+});
+
 test("conferir: usa só a validação, sem gravar nem publicar", async () => {
   const casos = [
     [[204, null], "valido"],

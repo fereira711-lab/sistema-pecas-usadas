@@ -9,13 +9,15 @@
 
   const semGarantia = nome => /sem garantia/i.test(nome);
 
-  function calcularPendencias({ preco, saldo, temFoto, condicao, titulo, detalhes, valores = {}, tipoAnuncio, garantia = {} }) {
+  function calcularPendencias({ preco, saldo, temFoto, condicao, titulo, detalhes, valores = {}, tipoAnuncio, garantia = {}, totalFotos = 0, embalagem = {} }) {
     const pendencias = [];
     const nome = String(titulo || "").trim();
 
     if (!(Number(preco) > 0)) pendencias.push("Definir o preço de venda da peça.");
     if (!(Number(saldo) > 0)) pendencias.push("A peça está sem estoque.");
     if (!temFoto) pendencias.push("Adicionar uma foto da peça.");
+    const medidas = ["altura", "largura", "comprimento", "peso"].filter(campo => Number(embalagem[campo]) > 0).length;
+    if (medidas > 0 && medidas < 4) pendencias.push("Completar as medidas e o peso da embalagem.");
     if (!CONDICOES[condicao]) pendencias.push("Escolher a condição da peça.");
     if (!nome) pendencias.push("Informar o título.");
     // Fase de testes: o anúncio vai para a conta de teste e precisa se identificar como teste.
@@ -38,6 +40,7 @@
       .filter(item => !String(valores[item.id] || "").trim())
       .forEach(item => pendencias.push(`Preencher ${item.nome}.`));
     if (!tipoAnuncio) pendencias.push("Escolher o tipo de anúncio.");
+    if (categoria.maxFotos && totalFotos > categoria.maxFotos) pendencias.push(`Tirar fotos: esta categoria aceita no máximo ${categoria.maxFotos}.`);
     const tipoGarantia = detalhes.garantia?.tipos.find(item => item.id === garantia.tipo);
     if (tipoGarantia && !semGarantia(tipoGarantia.nome) && !(Number(garantia.prazo) >= 1)) pendencias.push("Informar o prazo da garantia.");
 

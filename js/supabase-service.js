@@ -126,6 +126,14 @@
       precoVenda: Number(peca.preco_venda || peca.preco_sugerido || 0),
       imagemUrl: peca.imagem_url || peca.imagemUrl || "",
       condicao: peca.condicao || "",
+      fotosExtras: peca.fotos_extras || [],
+      embalagem: {
+        altura: peca.embalagem_altura_cm ?? null,
+        largura: peca.embalagem_largura_cm ?? null,
+        comprimento: peca.embalagem_comprimento_cm ?? null,
+        peso: peca.embalagem_peso_g ?? null
+      },
+      mlFicha: peca.ml_ficha || null,
       createdAt: peca.created_at,
       observacoes: peca.observacoes || "",
       compatibilidade: peca.compatibilidade || ""
@@ -1470,14 +1478,32 @@
     return data;
   }
 
-  // Grava só a foto, sem regravar os outros dados da peça.
-  async function definirImagemPeca(pecaId, imagemUrl) {
+  // Grava só os campos informados, sem regravar os outros dados da peça.
+  async function gravarNaPeca(pecaId, campos) {
     const cliente = obterCliente();
     if (!cliente) throw new Error("Configure o Supabase antes de usar esta tela.");
 
-    const { data, error } = await cliente.from("pecas").update({ imagem_url: imagemUrl }).eq("id", pecaId).select("id");
+    const { data, error } = await cliente.from("pecas").update(campos).eq("id", pecaId).select("id");
     if (error) throw error;
     if (!data?.length) throw new Error("Peça não encontrada.");
+  }
+
+  // A primeira foto é a principal (usada no restante do sistema); as outras são extras.
+  function definirFotosPeca(pecaId, fotos) {
+    return gravarNaPeca(pecaId, { imagem_url: fotos[0] || null, fotos_extras: fotos.slice(1) });
+  }
+
+  function definirEmbalagemPeca(pecaId, embalagem) {
+    return gravarNaPeca(pecaId, {
+      embalagem_altura_cm: embalagem.altura,
+      embalagem_largura_cm: embalagem.largura,
+      embalagem_comprimento_cm: embalagem.comprimento,
+      embalagem_peso_g: embalagem.peso
+    });
+  }
+
+  function salvarFichaAnuncio(pecaId, ficha) {
+    return gravarNaPeca(pecaId, { ml_ficha: ficha });
   }
 
   // Condição real da peça (novo, usado, recondicionado). Vazio volta a "não informada".
@@ -1494,7 +1520,9 @@
     estaConfigurado: supabaseEstaConfigurado,
     chamarFuncao,
     definirCondicaoPeca,
-    definirImagemPeca,
+    definirFotosPeca,
+    definirEmbalagemPeca,
+    salvarFichaAnuncio,
     buscarAnuncioDaPeca,
     listarOrigens,
     buscarOrigemPorId,

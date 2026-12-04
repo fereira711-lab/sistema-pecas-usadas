@@ -45,11 +45,13 @@ export const banco = {
   },
   // Dados do anúncio lidos no servidor: a tela não decide preço, estoque, foto nem condição.
   async lerPecaParaAnuncio(pecaId: number) {
-    const peca = conferir(await cliente.from("pecas").select("id, sku, preco_sugerido, imagem_url, condicao").eq("id", pecaId).maybeSingle());
+    const peca = conferir(await cliente.from("pecas").select("id, sku, preco_sugerido, imagem_url, condicao, fotos_extras, embalagem_altura_cm, embalagem_largura_cm, embalagem_comprimento_cm, embalagem_peso_g").eq("id", pecaId).maybeSingle());
     if (!peca) return null;
     const entradas = conferir(await cliente.from("entradas_estoque").select("quantidade_total, quantidade_consumida").eq("peca_id", pecaId));
     const saldo = (entradas ?? []).reduce((total, entrada) => total + Number(entrada.quantidade_total) - Number(entrada.quantidade_consumida), 0);
-    return { sku: peca.sku ?? "", preco: Number(peca.preco_sugerido ?? 0), imagemUrl: peca.imagem_url ?? "", condicao: peca.condicao ?? "", saldo };
+    return { sku: peca.sku ?? "", preco: Number(peca.preco_sugerido ?? 0), imagemUrl: peca.imagem_url ?? "", condicao: peca.condicao ?? "", saldo,
+      fotosExtras: peca.fotos_extras ?? [],
+      embalagem: { altura: peca.embalagem_altura_cm, largura: peca.embalagem_largura_cm, comprimento: peca.embalagem_comprimento_cm, peso: peca.embalagem_peso_g } };
   },
   // Peças ligadas aos anúncios publicados, por código do anúncio.
   async lerPecasPorAnuncios(itemIds: string[]) {

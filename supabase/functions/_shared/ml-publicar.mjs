@@ -1,6 +1,6 @@
 // Publicação de um anúncio. Uma tentativa, sem repetir: o envio fica gravado ANTES de sair, e um
 // resultado sem confirmação trava a peça (o índice único do banco impede um segundo envio).
-// Nunca encerra, apaga nem altera anúncio. Condição, preço, estoque e foto vêm do banco, não da tela.
+// Nunca encerra, apaga nem altera anúncio. Condição, preço, estoque, fotos e embalagem vêm do banco, não da tela.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 import { detalharCategoria } from "./ml-preparar.mjs";
 
@@ -11,6 +11,13 @@ const MAX_DESCRICAO = 5000;
 const MAX_VALOR = 255;
 // Resposta "Não se aplica" de uma característica opcional.
 const NAO_SE_APLICA = { value_id: "-1", value_name: null };
+// Embalagem: o Mercado Livre descarta o número sem a unidade (provado na conta de teste, na Vitrine).
+const EMBALAGEM = [
+  ["altura", "SELLER_PACKAGE_HEIGHT", "cm"],
+  ["largura", "SELLER_PACKAGE_WIDTH", "cm"],
+  ["comprimento", "SELLER_PACKAGE_LENGTH", "cm"],
+  ["peso", "SELLER_PACKAGE_WEIGHT", "g"]
+];
 
 function texto(valor) {
   return typeof valor === "string" ? valor.trim() : "";
@@ -25,6 +32,18 @@ function atributo(item, valor) {
   return oficial ? { id: item.id, value_id: oficial.id } : { id: item.id, value_name: valor };
 }
 
+function fotosDaPeca(peca) {
+  return [peca.imagemUrl, ...(peca.fotosExtras || [])].map(texto).filter(Boolean);
+}
+
+// Os quatro valores ou nenhum. null = incompleta.
+function montarEmbalagem(embalagem) {
+  const preenchidos = EMBALAGEM.filter(([campo]) => Number(embalagem?.[campo]) > 0);
+  if (!preenchidos.length) return [];
+  if (preenchidos.length < EMBALAGEM.length) return null;
+  return EMBALAGEM.map(([campo, id, unidade]) => ({ id, value_name: `${Number(embalagem[campo])} ${unidade}` }));
+}
+
 // Só entram campos que a categoria informou; o que a tela mandar a mais é ignorado.
 function montarAtributos({ obrigatorios, opcionais }, pedido, peca) {
   const valor = item => texto(pedido.atributos?.[item.id]);
@@ -35,7 +54,7 @@ function montarAtributos({ obrigatorios, opcionais }, pedido, peca) {
     else if (valor(item)) atributos.push(atributo(item, valor(item)));
   }
   if (texto(peca.sku)) atributos.push({ id: "SELLER_SKU", value_name: texto(peca.sku) });
-  return [...atributos, { id: "ITEM_CONDITION", value_id: CONDICOES[peca.condicao] }];
+  return [...atributos, ...montarEmbalagem(peca.embalagem), { id: "ITEM_CONDITION", value_id: CONDICOES[peca.condicao] }];
 }
 
 // Garantia é opcional. null = não informada. { erro } = incompleta ou fora do que a categoria aceita.
@@ -59,7 +78,11 @@ function conferirPedido({ env, peca, pedido, detalhes }) {
 
   if (!(peca.preco > 0)) erros.push("A peça está sem preço de venda.");
   if (!(peca.saldo > 0)) erros.push("A peça está sem estoque.");
-  if (!texto(peca.imagemUrl).startsWith(`${env.SUPABASE_URL}/storage/v1/object/public/`)) erros.push("A peça está sem foto no sistema.");
+  const fotos = fotosDaPeca(peca);
+  const doSistema = foto => foto.startsWith(`${env.SUPABASE_URL}/storage/v1/object/public/`);
+  if (!texto(peca.imagemUrl) || !fotos.every(doSistema)) erros.push("A peça está sem foto no sistema.");
+  if (categoria.maxFotos && fotos.length > categoria.maxFotos) erros.push(`Esta categoria aceita no máximo ${categoria.maxFotos} fotos.`);
+  if (!montarEmbalagem(peca.embalagem)) erros.push("Complete as medidas e o peso da embalagem.");
   if (!CONDICOES[peca.condicao]) erros.push("A peça está sem condição.");
   else if (condicoes.length && !condicoes.some(item => item.id === CONDICOES[peca.condicao])) erros.push("A categoria não aceita a condição da peça.");
   if (!/teste/i.test(titulo)) erros.push("Nesta fase o título precisa conter a palavra teste.");
@@ -74,7 +97,7 @@ function conferirPedido({ env, peca, pedido, detalhes }) {
 
   // O que a pessoa confirmou na tela precisa ser o que está gravado agora.
   const visto = pedido.conferido || {};
-  if (Number(visto.preco) !== peca.preco || Number(visto.quantidade) !== peca.saldo || visto.condicao !== peca.condicao) {
+  if ((visto.fotos !== undefined && visto.fotos !== fotos.length) || Number(visto.preco) !== peca.preco || Number(visto.quantidade) !== peca.saldo || visto.condicao !== peca.condicao) {
     erros.push("Os dados da peça mudaram. Recarregue a tela e confira de novo.");
   }
   return erros;
@@ -148,7 +171,7 @@ export async function publicarAnuncio({ env, banco, buscar, pedido, usuarioId, a
     available_quantity: peca.saldo,
     buying_mode: "buy_it_now",
     listing_type_id: pedido.tipoAnuncio,
-    pictures: [{ source: peca.imagemUrl }],
+    pictures: fotosDaPeca(peca).map(source => ({ source })),
     attributes: montarAtributos(categoria.corpo, pedido, peca)
   };
   const garantia = montarGarantia(categoria.corpo.garantia, pedido.garantia);

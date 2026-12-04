@@ -116,6 +116,8 @@ test("preparo: cada dado que falta vira uma pendência", () => {
     [{ detalhes: null }, /categoria/],
     [{ tipoAnuncio: "" }, /tipo de anúncio/],
     [{ valores: { BRAND: "  " } }, /Marca/],
+    [{ embalagem: { altura: 30 } }, /embalagem/],
+    [{ detalhes: { ...completo().detalhes, categoria: { aceitaAnuncio: true, maxFotos: 1 } }, totalFotos: 2 }, /fotos/],
     [{ detalhes: { ...completo().detalhes, garantia: { tipos: [{ id: "1", nome: "Garantia do vendedor" }] } }, garantia: { tipo: "1", prazo: "" } }, /prazo/]
   ];
 
