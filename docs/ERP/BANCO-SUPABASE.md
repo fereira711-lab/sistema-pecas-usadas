@@ -15,6 +15,12 @@ Esta referência descreve o contrato encontrado em `js/supabase-service.js` e no
 | `custos_venda` | `id`, `venda_id`, `tipo_custo`, `tipo_custo_id`, `descricao`, `observacoes`, `valor`, `data_custo`, `created_at` |
 | `tipos_custo` | `id`, `nome`, `categoria`, `ativo`, `created_at` |
 
+## Mercado Livre: avisos e histórico (`sql/21`)
+
+- `ml_notificacoes`: avisos recebidos do Mercado Livre; RLS sem política, só o servidor acessa.
+- `ml_anuncio_historico`: mudanças, vendas e tentativas de cada anúncio; usuário logado lê e atualiza apenas `visto_em`.
+- Rotina `ml-notificacoes-rotina` (`pg_cron`, a cada 5 minutos) chama a função `ml-notificacao` por `pg_net`.
+
 ## RPCs
 
 - `criar_peca_com_entrada(p_sku, p_nome, p_origem_id, p_quantidade, p_valor_atribuido, p_imagem_url, p_observacoes)`: cria peça e entrada atomicamente e retorna `peca_id` e `entrada_id`.
@@ -23,7 +29,7 @@ Esta referência descreve o contrato encontrado em `js/supabase-service.js` e no
 
 ## View e armazenamento
 
-- `vw_saldos_entradas_estoque`: expõe quantidade disponível por entrada. Não foi encontrada chamada dessa view no JavaScript atual.
+- `vw_saldos_entradas_estoque`: expõe quantidade disponível por entrada. Não foi encontrada chamada dessa view no JavaScript atual. Sem acesso para quem não está logado (`sql/22`).
 - Bucket Storage `pecas`: recebe imagens e retorna URL pública.
 
 ## Integridade observada

@@ -13,7 +13,8 @@ const ENV = { SUPABASE_URL: "https://projeto.exemplo", ML_CLIENT_ID: "app", ML_C
 const REGISTRO = { id: 3, estado: "publicado", item_id: "MLB999", enviado: { descricao: "Anúncio de teste." }, resposta: { anuncio: { id: "MLB999" } } };
 const ITEM = { seller_id: 3683311088, status: "paused", sub_status: ["picture_download_pending"], pictures: [{ id: "a" }] };
 
-function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}], envio = [201, {}], dono = { id: 3683311088, tags: ["test_user"] }, saldo = 1, depois = null, mudanca = [200, {}], automacao = [404, {}] } = {}) {
+function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}], envio = [201, {}], dono = { id: 3683311088, tags: ["test_user"] }, saldo = 1, depois = null, mudanca = [200, {}], automacao = [404, {}], historicoQuebrado = false } = {}) {
+  const historico = [];
   let atual = item[1];
   let descricaoAtual = descricao;
   const chamadas = [];
@@ -22,6 +23,7 @@ function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}
     async lerConexao() { return { ml_user_id: "3683311088", situacao: "conectada", access_token: "acesso", expira_em: null }; },
     async lerAnuncioAtivo() { return registro; },
     async atualizarAnuncio(id, mudanca) { gravados.push({ id, ...mudanca }); },
+    async registrarHistorico(linhas, sobrepor) { if (historicoQuebrado) throw new Error("sem banco"); historico.push(...linhas.map(linha => ({ ...linha, sobrepor }))); },
     async lerPecaParaAnuncio() { return { saldo }; }
   };
   const buscar = async (url, opcoes) => {
@@ -45,7 +47,7 @@ function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}
   };
   const consultar = async (acao, extra = {}) => (await carregar()).consultarAnuncio({ env: ENV, banco, buscar, pedido: { pecaId: 7, acao, ...extra } });
   const escritas = () => chamadas.filter(chamada => chamada.metodo !== "GET");
-  return { chamadas, gravados, escritas, consultar };
+  return { banco, buscar, chamadas, gravados, historico, escritas, consultar };
 }
 
 test("situação: só lê e guarda a leitura sem perder a resposta anterior", async () => {
@@ -361,4 +363,75 @@ test("automação de preço: é marcada, trava o preço e dúvida não vira cert
   assert.equal(status, 409);
   assert.match(corpo.erro, /automação de preço/);
   assert.equal(falso.escritas().length, 0);
+});
+
+const LIDA = { status: "active", detalhes: [], fotos: 1, fotosIds: ["a"], titulo: "Peça", quantidade: 1, preco: 100, descricao: "sim", textoDescricao: "Texto", automacao: { tem: "nao" }, lidaEm: "2026-12-04T10:00:00.000Z" };
+const COM_LEITURA = { ...REGISTRO, resposta: { situacao: LIDA } };
+const NO_ML = { ...ITEM, status: "active", sub_status: [], title: "Peça", price: 120, available_quantity: 1, last_updated: "2026-12-04T11:00:00.000Z" };
+
+test("histórico: mudança de fora é gravada com a hora do Mercado Livre", async () => {
+  const falso = cenario({ registro: COM_LEITURA, item: [200, NO_ML], descricao: [200, { plain_text: "Texto" }] });
+  await falso.consultar("situacao");
+
+  assert.equal(falso.historico.length, 1);
+  const [linha] = falso.historico;
+  assert.deepEqual([linha.campo, linha.antes, linha.depois, linha.origem], ["preco", "100", "120", "mercado_livre"]);
+  assert.equal(linha.ocorrido_em, NO_ML.last_updated);
+  assert.equal(linha.hora_do_ml, true);
+  assert.equal(linha.visto_em, undefined);
+
+  // O mesmo fato lido de novo tem a mesma chave.
+  const outra = cenario({ registro: COM_LEITURA, item: [200, NO_ML], descricao: [200, { plain_text: "Texto" }] });
+  await outra.consultar("situacao");
+  assert.equal(outra.historico[0].chave, linha.chave);
+});
+
+test("histórico: ação do Pátio fica no nome de quem fez; recusa vira tentativa", async () => {
+  const registro = { ...REGISTRO, resposta: { situacao: { ...LIDA, preco: 120 } } };
+  const falso = cenario({ registro, item: [200, NO_ML], descricao: [200, { plain_text: "Texto" }] });
+  await falso.consultar("pausar");
+  assert.deepEqual(falso.historico.map(linha => [linha.campo, linha.origem, linha.sobrepor]), [["status", "patio", true]]);
+
+  const recusado = cenario({ registro, item: [200, NO_ML], descricao: [200, { plain_text: "Texto" }], mudanca: [400, { message: "não" }] });
+  await recusado.consultar("pausar");
+  assert.deepEqual(recusado.historico.map(linha => linha.evento), ["tentativa"]);
+});
+
+test("histórico: dúvida não vira mudança e falha ao gravar mantém a leitura anterior", async () => {
+  const duvida = cenario({ registro: COM_LEITURA, item: [200, { ...NO_ML, price: 100 }], descricao: [500, null], automacao: [500, null] });
+  await duvida.consultar("situacao");
+  assert.equal(duvida.historico.length, 0);
+
+  const quebrado = cenario({ registro: COM_LEITURA, item: [200, NO_ML], historicoQuebrado: true });
+  const { corpo } = await quebrado.consultar("situacao");
+  assert.equal(corpo.historicoFalhou, true);
+  assert.equal(quebrado.gravados[0].resposta, undefined);
+});
+
+test("aviso: só o do aplicativo e da conta é gravado, e venda não guarda comprador nem altera nada", async () => {
+  const modulo = await import(pathToFileURL(path.join(__dirname, "..", "supabase", "functions", "_shared", "ml-notificacao.mjs")));
+  const falso = cenario({ registro: COM_LEITURA, item: [200, NO_ML] });
+  const avisos = [];
+  const marcas = [];
+  Object.assign(falso.banco, {
+    async guardarAviso(linha) { avisos.push(linha); return { id: 1, tentativas: 0, ...linha }; },
+    async marcarAviso(id, mudanca) { marcas.push(mudanca); },
+    async lerAnuncioPorItem(itemId) { return itemId === "MLB999" ? { id: 3, peca_id: 7, item_id: "MLB999" } : null; }
+  });
+  const pedido = { id: 55, status: "paid", date_closed: "2026-12-04T11:30:00.000Z", seller: { id: 3683311088 }, buyer: { nickname: "FULANO" }, order_items: [{ item: { id: "MLB999" }, quantity: 1, unit_price: 120 }] };
+  const buscar = async (url, opcoes) => new URL(url).pathname === "/orders/55" ? { status: 200, json: async () => pedido } : falso.buscar(url, opcoes);
+  const contexto = { env: ENV, banco: falso.banco, buscar };
+  const corpo = { topic: "orders_v2", resource: "/orders/55", user_id: 3683311088, application_id: "app", sent: "2026-12-04T11:30:01.000Z" };
+
+  assert.equal(await modulo.receberAviso({ ...contexto, corpo: { ...corpo, user_id: 1 } }), null);
+  assert.equal(await modulo.receberAviso({ ...contexto, corpo: { ...corpo, resource: "http://outro" } }), null);
+  assert.equal(avisos.length, 0);
+
+  const aviso = await modulo.receberAviso({ ...contexto, corpo });
+  assert.equal(await modulo.processarAviso(contexto, aviso), true);
+  const venda = falso.historico.find(linha => linha.evento === "venda");
+  assert.deepEqual([venda.pedido_id, venda.quantidade, venda.valor, venda.ocorrido_em], ["55", 1, 120, pedido.date_closed]);
+  assert.doesNotMatch(JSON.stringify(falso.historico), /FULANO/);
+  assert.equal(falso.escritas().length, 0);
+  assert.ok(marcas.at(-1).processado_em);
 });

@@ -16,7 +16,9 @@ const ICONES_ALERTA = {
   "venda-sem-custo": "ri-question-line",
   "preco-abaixo-custo": "ri-price-tag-3-line",
   "peca-parada": "ri-time-line",
-  "origem-a-distribuir": "ri-stack-line"
+  "origem-a-distribuir": "ri-stack-line",
+  "venda-mercado-livre": "ri-shopping-bag-line",
+  "anuncio-mudou": "ri-history-line"
 };
 
 function escaparHtml(valor) {
@@ -207,6 +209,30 @@ function descreverGrupo(grupo, dados) {
           }))
       };
     }
+    case "venda-mercado-livre":
+    case "anuncio-mudou": {
+      const venda = grupo.tipo === "venda-mercado-livre";
+      const historico = window.mlHistorico;
+      return {
+        nome: venda ? ["venda", "vendas"] : ["anúncio", "anúncios"],
+        complemento: venda ? "no Mercado Livre para conferir" : "com mudança fora do Pátio",
+        resumo: venda ? "A baixa no estoque ainda é feita à mão no Pátio" : "Alterações feitas no Mercado Livre",
+        colunas: [["Quando"], ["Peça"], ["Anúncio"], [venda ? "Pedido" : "O que mudou"]],
+        linhas: itens.map(item => {
+          const ultima = item.linhas[0];
+          const campos = [...new Set(item.linhas.map(linha => historico.nomeDoCampo(linha.campo)))];
+          return {
+            celulas: [
+              celula(historico.dataHora(ultima.ocorrido_em), "cell-nowrap"),
+              criarCelulaPeca(pecaPorId.get(Number(item.pecaId))),
+              celula(ultima.item_id || "—", "mono cell-nowrap"),
+              celula(venda ? historico.descrever(ultima).texto : campos.join(", "))
+            ],
+            acao: { texto: "Ver histórico", href: `anuncio.html?pecaId=${encodeURIComponent(item.pecaId)}&aba=historico` }
+          };
+        })
+      };
+    }
     default:
       return null;
   }
@@ -353,7 +379,12 @@ async function carregarDados() {
       window.supabaseService.listarCustosPeca()
     ]);
 
+    // Sem o histórico dos anúncios, os outros alertas continuam.
+    const novidadesAnuncios = await Promise.resolve(window.supabaseService.listarNovidadesAnuncios?.())
+      .catch(erro => console.error("Erro ao carregar as novidades dos anúncios:", erro));
+
     return {
+      novidadesAnuncios: novidadesAnuncios || [],
       origens: origens || [],
       pecas: pecas || [],
       vendas: vendas || [],

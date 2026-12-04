@@ -2,8 +2,8 @@
 import { consultarAnuncio } from "../_shared/ml-anuncio.mjs";
 import { banco, env, responderJson, servirUsuarioLogado } from "../_shared/servidor.ts";
 
-servirUsuarioLogado(async pedido => {
+servirUsuarioLogado(async (pedido, usuarioId) => {
   const corpo = await pedido.json().catch(() => null);
-  const resultado = await consultarAnuncio({ env, banco, buscar: fetch, pedido: corpo });
+  const resultado = await consultarAnuncio({ env, banco, buscar: fetch, pedido: corpo, usuarioId });
   return responderJson(pedido, resultado.corpo, resultado.status);
 });

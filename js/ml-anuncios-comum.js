@@ -31,7 +31,14 @@
 
   // Marcas ao lado da situação.
   function marcas(anuncio) {
-    return temAutomacao(anuncio) ? '<span class="pill pill--info" title="O Mercado Livre controla o preço deste anúncio">Preço automático</span>' : "";
+    const novidades = anuncio?.novidades || [];
+    const id = Number(anuncio?.peca_id);
+    const link = (cor, texto) => `<a class="pill pill--${cor}" href="anuncio.html?pecaId=${id}&aba=historico">${texto}</a>`;
+    return [
+      novidades.some(linha => linha.evento === "venda") ? link("warning", "Venda no Mercado Livre") : "",
+      novidades.some(linha => linha.evento !== "venda") ? link("info", "Mudou fora do Pátio") : "",
+      temAutomacao(anuncio) ? '<span class="pill pill--info" title="O Mercado Livre controla o preço deste anúncio">Preço automático</span>' : ""
+    ].filter(Boolean).join(" ");
   }
 
   // O que a pessoa precisa saber sobre a automação; "" quando a leitura confirmou que não há.

@@ -265,7 +265,9 @@ const ICONES_ATENCAO = {
   "venda-sem-custo": "ri-question-line",
   "preco-abaixo-custo": "ri-price-tag-3-line",
   "peca-parada": "ri-time-line",
-  "origem-a-distribuir": "ri-stack-line"
+  "origem-a-distribuir": "ri-stack-line",
+  "venda-mercado-livre": "ri-shopping-bag-line",
+  "anuncio-mudou": "ri-history-line"
 };
 
 function nomePeca(peca) {
@@ -340,6 +342,21 @@ function descreverGrupoAtencao(grupo, dados) {
           : `${formatarMoeda(total)} sem peça vinculada`,
         acao: "Distribuir",
         href: quantidade === 1 ? `paginas/detalhes-origem.html?origemId=${encodeURIComponent(primeiro.origem.id)}` : "paginas/listar-origens.html"
+      };
+    }
+    case "venda-mercado-livre":
+    case "anuncio-mudou": {
+      const venda = grupo.tipo === "venda-mercado-livre";
+      const primeiro = itens[0];
+      return {
+        titulo: venda
+          ? `${plural(quantidade, "venda", "vendas")} no Mercado Livre para conferir`
+          : `${plural(quantidade, "anúncio", "anúncios")} com mudança fora do Pátio`,
+        detalhe: quantidade === 1
+          ? nomePeca(pecaPorId(primeiro.pecaId))
+          : venda ? "A baixa no estoque ainda é feita à mão" : "Alterações feitas no Mercado Livre",
+        acao: "Ver histórico",
+        href: quantidade === 1 ? `paginas/anuncio.html?pecaId=${encodeURIComponent(primeiro.pecaId)}&aba=historico` : `paginas/alertas.html#${grupo.tipo}`
       };
     }
     default:
@@ -471,9 +488,14 @@ async function carregarDadosPainel() {
       window.supabaseService.listarCustosVenda?.() || []
     ]);
 
+    // Sem o histórico dos anúncios, o Painel continua.
+    const novidadesAnuncios = await Promise.resolve(window.supabaseService.listarNovidadesAnuncios?.())
+      .catch(erro => console.error("Erro ao carregar as novidades dos anúncios:", erro));
+
     mensagemPainel.textContent = "";
 
     return {
+      novidadesAnuncios: novidadesAnuncios || [],
       origens: origens || [],
       pecas: pecas || [],
       vendas: vendas || [],

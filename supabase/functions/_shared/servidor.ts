@@ -75,6 +75,44 @@ export const banco = {
       .in("estado", ["enviando", "publicado", "sem_resposta"])
       .maybeSingle());
   },
+  async lerAnuncioPorItem(itemId: string) {
+    return conferir(await cliente.from("ml_anuncios")
+      .select("id, peca_id, item_id")
+      .eq("item_id", itemId)
+      .eq("estado", "publicado")
+      .maybeSingle());
+  },
+  // Anúncios publicados há mais tempo sem leitura.
+  async anunciosParados(antesDe: string, limite: number) {
+    return conferir(await cliente.from("ml_anuncios")
+      .select("peca_id")
+      .eq("estado", "publicado")
+      .lt("atualizado_em", antesDe)
+      .order("atualizado_em")
+      .limit(limite)) ?? [];
+  },
+  // "sobrepor": o que o Pátio fez corrige a linha que um aviso tenha gravado antes como de fora.
+  async registrarHistorico(linhas: Record<string, unknown>[], sobrepor = false) {
+    conferir(await cliente.from("ml_anuncio_historico").upsert(linhas, { onConflict: "chave", ignoreDuplicates: !sobrepor }));
+  },
+  // null = aviso repetido.
+  async guardarAviso(registro: Record<string, unknown>) {
+    const resultado = await cliente.from("ml_notificacoes").insert(registro).select("*").single();
+    if ((resultado.error as { code?: string } | null)?.code === "23505") return null;
+    return conferir(resultado);
+  },
+  async marcarAviso(id: number, mudanca: Record<string, unknown>) {
+    conferir(await cliente.from("ml_notificacoes").update(mudanca).eq("id", id));
+  },
+  async avisosPendentes(antesDe: string, maxTentativas: number, limite: number) {
+    return conferir(await cliente.from("ml_notificacoes")
+      .select("*")
+      .is("processado_em", null)
+      .lt("tentativas", maxTentativas)
+      .or(`ultima_tentativa_em.is.null,ultima_tentativa_em.lt."${antesDe}"`)
+      .order("recebido_em")
+      .limit(limite)) ?? [];
+  },
   async lerEnvioDeVeiculos(pecaId: number) {
     return conferir(await cliente.from("ml_anuncios")
       .select("id, estado, item_id, resposta, veiculos")

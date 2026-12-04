@@ -11,6 +11,8 @@
   let lido = null;
   // Uma leitura por vez: abrir a tela e a aba Editar usam a mesma.
   let leitura = null;
+  // null = histórico ainda não carregado.
+  let historico = null;
 
   function avisar(texto, tipo = "") {
     el("mensagemAnuncio").textContent = texto;
@@ -59,7 +61,8 @@
       const resposta = await window.mlAnuncios.executar(peca.id, acao);
       if (!resposta) { avisar(""); return; }
       anuncio.situacao = resposta.situacao;
-      avisar(resposta.aviso || "Situação atualizada.", resposta.ok === false ? "" : "success");
+      const sucesso = resposta.ok !== false && !resposta.historicoFalhou;
+      avisar(comHistorico(resposta, resposta.aviso || "Situação atualizada."), sucesso ? "success" : "");
     } catch (erro) {
       console.error("Erro na ação do anúncio:", erro);
       // Depois de uma falha, o envio da descrição só volta a ser oferecido após uma nova leitura.
@@ -68,6 +71,65 @@
     } finally {
       botoes.forEach(botao => { botao.disabled = false; });
       mostrar();
+      carregarHistorico();
+    }
+  }
+
+  const comHistorico = (resposta, texto) => (resposta.historicoFalhou ? `${texto} O histórico desta leitura não foi gravado.`.trim() : texto);
+
+  function desenharHistorico() {
+    const { descrever, onde, dataHora, origemDaHora, eNovidade } = window.mlHistorico;
+    const { escapar } = window.mlAnuncios;
+    const novas = historico.filter(eNovidade);
+    el("contagemNovidades").textContent = novas.length;
+    el("contagemNovidades").hidden = !novas.length;
+    el("botaoMarcarVisto").hidden = !novas.length;
+    el("resumoHistorico").textContent = novas.length
+      ? `${novas.length} ${novas.length === 1 ? "novidade" : "novidades"} fora do Pátio`
+      : historico.length ? "Nada novo fora do Pátio" : "Nenhuma mudança registrada desde que o histórico começou.";
+
+    const linhas = historico.map(linha => {
+      const lugar = onde(linha);
+      const { texto, textos } = descrever(linha);
+      const longo = textos
+        ? `<details class="historico-texto"><summary>Ver o antes e o depois</summary><strong>Antes</strong><p>${escapar(textos.antes)}</p><strong>Depois</strong><p>${escapar(textos.depois)}</p></details>`
+        : "";
+      return { quando: linha.ocorrido_em, hora: dataHora(linha.ocorrido_em), nota: origemDaHora(linha), lugar, texto, longo, nova: eNovidade(linha) };
+    });
+    // A publicação vem do próprio envio.
+    if (anuncio.estado === "publicado" && anuncio.criado_em) {
+      linhas.push({ quando: anuncio.criado_em, hora: dataHora(anuncio.criado_em), nota: "", lugar: { texto: "No Pátio", pilula: "neutral" }, texto: "Anúncio publicado", longo: "", nova: false });
+    }
+    el("linhasHistorico").innerHTML = linhas.map(linha => `<tr>
+      <td data-label="Quando"><div class="item-cell__text"><span class="cell-nowrap">${escapar(linha.hora)}</span><span class="item-cell__meta">${escapar(linha.nota)}</span></div></td>
+      <td data-label="Onde"><span class="pill pill--${linha.lugar.pilula}">${escapar(linha.lugar.texto)}</span>${linha.nova ? ' <span class="pill pill--warning">Novo</span>' : ""}</td>
+      <td data-label="O que aconteceu"><div class="historico-oque">${escapar(linha.texto)}${linha.longo}</div></td>
+    </tr>`).join("");
+  }
+
+  async function carregarHistorico() {
+    try {
+      historico = await window.supabaseService.listarHistoricoAnuncio(pecaId) || [];
+      desenharHistorico();
+    } catch (erro) {
+      console.error("Erro ao carregar o histórico:", erro);
+      el("resumoHistorico").textContent = "Não foi possível carregar o histórico.";
+    }
+  }
+
+  async function marcarVisto() {
+    const ids = (historico || []).filter(window.mlHistorico.eNovidade).map(linha => linha.id);
+    if (!ids.length) return;
+    el("botaoMarcarVisto").disabled = true;
+    try {
+      await window.supabaseService.marcarHistoricoVisto(ids);
+      await carregarHistorico();
+      window.sidebarNavegacao?.recalcularContadorAtencao();
+    } catch (erro) {
+      console.error("Erro ao marcar como visto:", erro);
+      avisar("Não foi possível marcar como visto.");
+    } finally {
+      el("botaoMarcarVisto").disabled = false;
     }
   }
 
@@ -93,8 +155,10 @@
     el("abasAnuncio").querySelectorAll("[data-aba]").forEach(item => item.setAttribute("aria-pressed", String(item === botao)));
     el("abaResumo").hidden = botao.dataset.aba !== "resumo";
     el("abaEditar").hidden = botao.dataset.aba !== "editar";
+    el("abaHistorico").hidden = botao.dataset.aba !== "historico";
     el("abaVeiculos").hidden = botao.dataset.aba !== "veiculos";
     if (botao.dataset.aba === "editar" && !lido) atualizar();
+    if (botao.dataset.aba === "historico") carregarHistorico();
   }
 
   function preencherEdicao(resposta) {
@@ -133,7 +197,8 @@
         anuncio.situacao = resposta.situacao;
         preencherEdicao(resposta);
         mostrar();
-        if (!recado) avisar("");
+        if (!recado) avisar(comHistorico(resposta, ""));
+        carregarHistorico();
       } catch (erro) {
         console.error("Erro ao atualizar o anúncio:", erro);
         avisar(`${erro.message || "Não foi possível ler o anúncio."} A tela mostra a última leitura.`);
@@ -163,8 +228,8 @@
     try {
       const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "editar", ...mudancas, conferido: lido });
       anuncio.situacao = resposta.situacao;
-      let aviso = resposta.aviso || "Anúncio atualizado.";
-      let deuCerto = resposta.ok !== false;
+      let aviso = comHistorico(resposta, resposta.aviso || "Anúncio atualizado.");
+      let deuCerto = resposta.ok !== false && !resposta.historicoFalhou;
       if (resposta.precoAlterado && guardarNaPeca) {
         try {
           await window.supabaseService.definirPrecoPeca(peca.id, resposta.precoAlterado);
@@ -180,6 +245,7 @@
       else lido = null;
       mostrar();
       avisar(aviso, deuCerto ? "success" : "");
+      carregarHistorico();
     } catch (erro) {
       console.error("Erro ao editar o anúncio:", erro);
       lido = null;
@@ -224,6 +290,9 @@
       contarVeiculos();
       el("conteudoAnuncio").hidden = false;
       mostrar();
+      // Vindo de um alerta, a tela já abre no histórico.
+      if (new URLSearchParams(window.location.search).get("aba") === "historico") el("abasAnuncio").querySelector('[data-aba="historico"]').click();
+      else carregarHistorico();
       await atualizar({ recado: mostrarRecado() });
     } catch (erro) {
       console.error("Erro ao carregar o anúncio:", erro);
@@ -243,6 +312,7 @@
     avisar(salvou ? "Lista salva." : "Não foi possível salvar a lista.", salvou ? "success" : "");
   });
   el("abasAnuncio").addEventListener("click", trocarAba);
+  el("botaoMarcarVisto").addEventListener("click", marcarVisto);
   el("precoAnuncio").addEventListener("input", conferirEdicao);
   el("textoDescricao").addEventListener("input", conferirEdicao);
   el("botaoLerEdicao").addEventListener("click", () => atualizar());

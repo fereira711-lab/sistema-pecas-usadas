@@ -416,3 +416,7 @@ enabled = true
 # Volta do Mercado Livre: o navegador chega sem login; a protecao e o state de uso unico.
 [functions.ml-retorno]
 verify_jwt = false
+
+# Avisos do Mercado Livre: chegam sem login; nada do aviso e aceito sem ler o recurso no Mercado Livre.
+[functions.ml-notificacao]
+verify_jwt = false

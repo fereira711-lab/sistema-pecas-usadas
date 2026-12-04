@@ -88,7 +88,21 @@
       }
     }
     botao.disabled = false;
+    await carregarNovidades();
     avisar(falhas ? `${falhas} de ${publicados.length} não foram atualizados. Eles mostram a última leitura.` : "Anúncios atualizados.", falhas ? "" : "success");
+  }
+
+  // Sem o histórico a lista continua funcionando.
+  async function carregarNovidades() {
+    try {
+      const novidades = await window.supabaseService.listarNovidadesAnuncios();
+      linhas.forEach(linha => {
+        linha.anuncio.novidades = (novidades || []).filter(item => Number(item.peca_id) === Number(linha.anuncio.peca_id));
+      });
+      desenhar();
+    } catch (erro) {
+      console.error("Erro ao carregar as novidades dos anúncios:", erro);
+    }
   }
 
   async function carregar() {
@@ -101,6 +115,7 @@
       linhas = montarLinhas(anuncios || [], pecas || [], entradas || []);
       desenhar();
       el("botaoAtualizarTodos").hidden = !linhas.some(linha => linha.anuncio.estado === "publicado");
+      await carregarNovidades();
     } catch (erro) {
       console.error("Erro ao carregar os anúncios:", erro);
       el("resumoAnuncios").textContent = "";

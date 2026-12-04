@@ -149,6 +149,25 @@
     });
   }
 
+  // O que veio do Mercado Livre e ninguém marcou como visto (as linhas chegam da mais nova para a mais antiga).
+  // Venda: um item por pedido, com a situação mais recente. Mudança: um item por peça.
+  function calcularNovidadesDosAnuncios(dados) {
+    const novidades = (dados.novidadesAnuncios || []).filter(linha => linha.origem === "mercado_livre" && !linha.visto_em);
+    const juntar = (linhas, chaveDe) => {
+      const mapa = new Map();
+      linhas.forEach(linha => {
+        const chave = chaveDe(linha);
+        if (!mapa.has(chave)) mapa.set(chave, { pecaId: obterId(linha.peca_id), linhas: [] });
+        mapa.get(chave).linhas.push(linha);
+      });
+      return [...mapa.values()];
+    };
+    return {
+      vendas: juntar(novidades.filter(linha => linha.evento === "venda"), linha => `${linha.pedido_id}|${linha.peca_id}`),
+      mudancas: juntar(novidades.filter(linha => linha.evento === "mudanca"), linha => obterId(linha.peca_id))
+    };
+  }
+
   // Devolve os grupos de atenção já na ordem de exibição (mais grave primeiro). Cada grupo tem
   // a lista de ocorrências para que as telas montem o texto e o link que precisarem.
   function calcularAtencao(dados, opcoes = {}) {
@@ -161,6 +180,7 @@
 
     const resultadosVendas = calcularResultadosVendas(dados, financeiro);
     const distribuicao = calcularDistribuicaoOrigens(dados).filter(item => item.valorPago > 0);
+    const anuncios = calcularNovidadesDosAnuncios(dados);
 
     const grupos = [
       {
@@ -172,6 +192,12 @@
         tipo: "distribuicao-acima",
         gravidade: "danger",
         itens: distribuicao.filter(item => item.diferenca < -TOLERANCIA)
+      },
+      // A baixa ainda é manual: venda no Mercado Livre pede atenção.
+      {
+        tipo: "venda-mercado-livre",
+        gravidade: "warning",
+        itens: anuncios.vendas
       },
       {
         tipo: "venda-sem-custo",
@@ -192,6 +218,11 @@
         tipo: "origem-a-distribuir",
         gravidade: "info",
         itens: distribuicao.filter(item => item.diferenca > TOLERANCIA)
+      },
+      {
+        tipo: "anuncio-mudou",
+        gravidade: "info",
+        itens: anuncios.mudancas
       }
     ];
 

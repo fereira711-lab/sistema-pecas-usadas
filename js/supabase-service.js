@@ -1464,7 +1464,7 @@
     throw new Error(detalhe?.erro || "Não foi possível falar com o servidor.");
   }
 
-  const CAMPOS_ANUNCIO = "peca_id, estado, item_id, link, tipo:enviado->anuncio->>listing_type_id, situacao:resposta->situacao";
+  const CAMPOS_ANUNCIO = "peca_id, estado, item_id, link, tipo:enviado->anuncio->>listing_type_id, situacao:resposta->situacao, criado_em";
 
   // Envio ativo da peça no Mercado Livre (publicado ou aguardando conferência). Só leitura.
   async function buscarAnuncioDaPeca(pecaId) {
@@ -1491,6 +1491,49 @@
       .order("criado_em", { ascending: false });
     if (error) throw error;
     return data;
+  }
+
+  // Histórico de um anúncio, o fato mais novo primeiro. Só leitura: quem grava é o servidor.
+  async function listarHistoricoAnuncio(pecaId) {
+    const cliente = obterCliente();
+    if (!cliente) return null;
+
+    const { data, error } = await cliente.from("ml_anuncio_historico")
+      .select("*")
+      .eq("peca_id", pecaId)
+      .order("ocorrido_em", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(500);
+    if (error) throw error;
+    return data;
+  }
+
+  // O que aconteceu fora do Pátio (mudanças e vendas) e ainda não foi marcado como visto.
+  async function listarNovidadesAnuncios() {
+    const cliente = obterCliente();
+    if (!cliente) return [];
+
+    const { data, error } = await cliente.from("ml_anuncio_historico")
+      .select("id, peca_id, item_id, evento, origem, campo, antes, depois, pedido_id, quantidade, valor, ocorrido_em, visto_em")
+      .eq("origem", "mercado_livre")
+      .is("visto_em", null)
+      .order("ocorrido_em", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(500);
+    if (error) throw error;
+    return data;
+  }
+
+  // Marca só as linhas informadas (as que a pessoa viu na tela).
+  async function marcarHistoricoVisto(ids) {
+    const cliente = obterCliente();
+    if (!cliente) throw new Error("Configure o Supabase antes de usar esta tela.");
+
+    const { error } = await cliente.from("ml_anuncio_historico")
+      .update({ visto_em: new Date().toISOString() })
+      .in("id", ids)
+      .is("visto_em", null);
+    if (error) throw error;
   }
 
   // Grava só os campos informados, sem regravar os outros dados da peça.
@@ -1545,6 +1588,9 @@
     salvarFichaAnuncio,
     buscarAnuncioDaPeca,
     listarAnuncios,
+    listarHistoricoAnuncio,
+    listarNovidadesAnuncios,
+    marcarHistoricoVisto,
     listarOrigens,
     buscarOrigemPorId,
     listarPecas,

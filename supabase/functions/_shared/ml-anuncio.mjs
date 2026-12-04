@@ -6,6 +6,7 @@
 // quantidade: nunca aumenta nem reativa. "editar" só muda o que a pessoa alterou, e recusa se o anúncio
 // mudou no Mercado Livre depois da leitura que ela viu. Nunca encerra nem apaga.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
+import { linhaDeTentativa, linhasDeMudanca } from "./ml-historico.mjs";
 
 const TEMPO_ENVIO_MS = 30 * 1000;
 const MAX_DESCRICAO = 5000;
@@ -62,7 +63,7 @@ function temDescricao(resposta) {
   return textoDaDescricao(resposta) ? "sim" : "nao";
 }
 
-export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Date.now() }) {
+export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId = null, agora = Date.now() }) {
   const pecaId = Number(pedido?.pecaId);
   const acao = pedido?.acao;
   if (!Number.isInteger(pecaId) || pecaId <= 0 || !ACOES.includes(acao)) return falha(400, "Pedido inválido.");
@@ -96,16 +97,50 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
   let ok = true;
   let mudou = false;
 
+  // O retrato do anúncio como está agora: é o que fica gravado e o que o histórico compara.
+  const retratar = () => ({
+    status: texto(item.corpo.status),
+    detalhes: Array.isArray(item.corpo.sub_status) ? item.corpo.sub_status.map(texto).filter(Boolean) : [],
+    fotos: Array.isArray(item.corpo.pictures) ? item.corpo.pictures.length : 0,
+    ...(Array.isArray(item.corpo.pictures) ? { fotosIds: item.corpo.pictures.map(foto => texto(foto?.id)) } : {}),
+    titulo: texto(item.corpo.title),
+    quantidade: Number.isInteger(item.corpo.available_quantity) ? item.corpo.available_quantity : null,
+    preco: typeof item.corpo.price === "number" ? item.corpo.price : null,
+    descricao,
+    ...(descricao === "indefinida" ? {} : { textoDescricao: textoAtual }),
+    automacao,
+    alteradaEm: texto(item.corpo.last_updated),
+    lidaEm: new Date(agora).toISOString()
+  });
+
+  // Mudança feita fora do Pátio é gravada logo na leitura, mesmo que o pedido seja recusado depois.
+  const base = registro.resposta?.situacao;
+  const inicial = retratar();
+  let historicoFalhou = false;
+  const anotar = async (montar, sobrepor = false) => {
+    try {
+      const linhas = await montar();
+      if (linhas.length) await banco.registrarHistorico(linhas, sobrepor);
+    } catch {
+      historicoFalhou = true;
+    }
+  };
+  if (base) await anotar(() => linhasDeMudanca({ registro, pecaId, antes: base, depois: inicial, base, origem: "mercado_livre", agora }));
+  let escreveu = false;
+
   // O dono do token é conferido no próprio Mercado Livre antes de qualquer escrita.
   const contaConfere = async () => {
     const dono = await ler("/users/me");
     return dono.status === 200 && String(dono.corpo?.id) === CONTA_TESTE && Boolean(dono.corpo.tags?.includes("test_user"));
   };
-  const escrever = (metodo, destino, corpo) => chamar(buscar, destino, {
-    method: metodo,
-    headers: { ...autorizacao, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(corpo)
-  }, TEMPO_ENVIO_MS);
+  const escrever = (metodo, destino, corpo) => {
+    escreveu = true;
+    return chamar(buscar, destino, {
+      method: metodo,
+      headers: { ...autorizacao, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(corpo)
+    }, TEMPO_ENVIO_MS);
+  };
 
   // Uma escrita no anúncio. A situação vem da releitura, não da resposta do envio.
   const alterar = async (corpo, conferiu, feito) => {
@@ -235,18 +270,14 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
     }
   }
 
-  const situacao = {
-    status: texto(item.corpo.status),
-    detalhes: Array.isArray(item.corpo.sub_status) ? item.corpo.sub_status.map(texto).filter(Boolean) : [],
-    fotos: Array.isArray(item.corpo.pictures) ? item.corpo.pictures.length : 0,
-    quantidade: Number.isInteger(item.corpo.available_quantity) ? item.corpo.available_quantity : null,
-    preco: typeof item.corpo.price === "number" ? item.corpo.price : null,
-    descricao,
-    automacao,
-    lidaEm: new Date(agora).toISOString()
-  };
+  const situacao = retratar();
+  if (escreveu) {
+    await anotar(() => linhasDeMudanca({ registro, pecaId, antes: inicial, depois: situacao, base, origem: "patio", usuarioId, agora }), true);
+    if (!ok) await anotar(async () => [await linhaDeTentativa({ registro, pecaId, acao, aviso, usuarioId, agora })]);
+  }
 
-  const gravar = { resposta: { ...registro.resposta, situacao }, atualizado_em: situacao.lidaEm };
+  const gravar = { atualizado_em: situacao.lidaEm };
+  if (!historicoFalhou || !base) gravar.resposta = { ...registro.resposta, situacao };
   if (confirmado.preco !== undefined) gravar.preco = confirmado.preco;
   if (confirmado.preco !== undefined || confirmado.descricao !== undefined) {
     gravar.enviado = {
@@ -257,5 +288,5 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, agora = Dat
   }
   await banco.atualizarAnuncio(registro.id, gravar);
 
-  return { status: 200, corpo: { situacao, aviso, ok, mudou, textoDescricao: textoAtual, precoAlterado: confirmado.preco ?? null } };
+  return { status: 200, corpo: { situacao, aviso, ok, mudou, textoDescricao: textoAtual, precoAlterado: confirmado.preco ?? null, historicoFalhou } };
 }

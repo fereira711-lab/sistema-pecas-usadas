@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/base.css?v=16">
   <link rel="stylesheet" href="../css/ml-veiculos.css?v=2">
-  <link rel="stylesheet" href="../css/ml-anuncios.css?v=1">
+  <link rel="stylesheet" href="../css/ml-anuncios.css?v=3">
 </head>
 <body data-auth="protected" class="auth-checking ui-v2">
   <main class="page">
@@ -38,6 +38,7 @@
         <span class="segmented" role="group" aria-label="Partes do anúncio" id="abasAnuncio">
           <button type="button" class="segmented__item" data-aba="resumo" aria-pressed="true">Resumo</button>
           <button type="button" class="segmented__item" data-aba="editar" aria-pressed="false">Editar</button>
+          <button type="button" class="segmented__item" data-aba="historico" aria-pressed="false">Histórico <span class="segmented__count" id="contagemNovidades" hidden>0</span></button>
           <button type="button" class="segmented__item" data-aba="veiculos" aria-pressed="false">Veículos compatíveis <span class="segmented__count" id="contagemVeiculos">0</span></button>
         </span>
       </p>
@@ -70,6 +71,20 @@
           <button type="button" id="botaoSalvarEdicao" class="btn btn--primary" disabled>Salvar no Mercado Livre</button>
           <button type="button" id="botaoLerEdicao" class="btn btn--secondary">Ler de novo</button>
         </p>
+      </section>
+
+      <section class="card" id="abaHistorico" aria-labelledby="tituloHistorico" hidden>
+        <h2 class="card__title" id="tituloHistorico">Histórico</h2>
+        <p class="acoes-anuncio">
+          <span id="resumoHistorico">Carregando…</span>
+          <button type="button" id="botaoMarcarVisto" class="btn btn--secondary btn--compact" hidden>Marcar como visto</button>
+        </p>
+        <div class="table-wrap">
+          <table class="data-table data-table--responsive">
+            <thead><tr><th>Quando</th><th>Onde</th><th>O que aconteceu</th></tr></thead>
+            <tbody id="linhasHistorico"></tbody>
+          </table>
+        </div>
       </section>
 
       <div id="abaVeiculos" hidden>
@@ -181,13 +196,14 @@
   <script src="../js/supabase-config.js?v=6"></script>
   <script src="../js/auth.js?v=6"></script>
   <script src="../js/moeda-utils.js?v=2"></script>
-  <script src="../js/supabase-service.js?v=43"></script>
+  <script src="../js/supabase-service.js?v=44"></script>
   <script src="../js/ml-anuncio-regras.js?v=7"></script>
-  <script src="../js/ml-anuncios-comum.js?v=2"></script>
+  <script src="../js/ml-anuncios-comum.js?v=3"></script>
+  <script src="../js/ml-historico-tela.js?v=1"></script>
   <script src="../js/ml-veiculos.js?v=2"></script>
   <script src="../js/ml-no-anuncio.js?v=3"></script>
   <script src="../js/ml-envio-veiculos.js?v=4"></script>
-  <script src="../js/anuncio.js?v=5"></script>
-  <script src="../js/sidebar.js?v=17"></script>
+  <script src="../js/anuncio.js?v=6"></script>
+  <script src="../js/sidebar.js?v=18"></script>
 </body>
 </html>

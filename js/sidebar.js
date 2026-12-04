@@ -206,7 +206,7 @@
 
     try {
       if (!window.financeiroUtils) await carregarScript("js/financeiro-utils.js?v=7");
-      if (!window.alertasRegras) await carregarScript("js/alertas-regras.js?v=7");
+      if (!window.alertasRegras) await carregarScript("js/alertas-regras.js?v=8");
 
       const [origens, pecas, vendas, consumosEstoque, entradasEstoque, custosVenda, custosPeca] = await Promise.all([
         servico.listarOrigens(),
@@ -218,7 +218,11 @@
         servico.listarCustosPeca?.() || []
       ]);
 
+      const novidadesAnuncios = await Promise.resolve(servico.listarNovidadesAnuncios?.())
+        .catch(erro => console.error("Erro ao carregar as novidades dos anúncios:", erro));
+
       guardarContador(window.alertasRegras.contarGruposDeAtencao({
+        novidadesAnuncios: novidadesAnuncios || [],
         origens: origens || [],
         pecas: pecas || [],
         vendas: vendas || [],
@@ -233,7 +237,18 @@
   }
 
   // O Painel já carrega todos os dados; ele avisa o total para a sidebar não buscar de novo.
-  window.sidebarNavegacao = { atualizarContadorAtencao: guardarContador };
+  window.sidebarNavegacao = {
+    atualizarContadorAtencao: guardarContador,
+    // Depois de uma ação que resolve um alerta.
+    recalcularContadorAtencao() {
+      try {
+        sessionStorage.removeItem(CHAVE_CONTADOR);
+      } catch (erro) {
+        // Sem armazenamento não há cache para apagar.
+      }
+      return calcularContador();
+    }
+  };
 
   document.addEventListener("DOMContentLoaded", () => {
     carregarRemixIcons();
