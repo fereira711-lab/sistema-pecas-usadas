@@ -11,13 +11,13 @@ const ENV = { SUPABASE_URL: "https://projeto.exemplo", ML_CLIENT_ID: "app", ML_C
 const VEICULO = { marca: { id: "1" }, modelo: { id: "2" }, ano: { id: "3" }, versao: { id: "4" }, motor: null };
 const ITEM = { seller_id: 3683311088, user_product_id: "MLBU77", category_id: "MLB47127", domain_id: "MLB-VEHICLE_CYLINDER_HEADS", tags: ["incomplete_compatibilities"] };
 
-function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos = null, reserva = true, dono = { id: 3683311088, tags: ["test_user"] } } = {}) {
+function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos = null, lista = [VEICULO], reserva = true, dono = { id: 3683311088, tags: ["test_user"] } } = {}) {
   const chamadas = [];
   const gravados = [];
   const banco = {
     async lerConexao() { return { ml_user_id: "3683311088", situacao: "conectada", access_token: "acesso", expira_em: null }; },
     async lerEnvioDeVeiculos() { return { id: 3, estado: "publicado", item_id: "MLB999", resposta: { anuncio: {} }, veiculos }; },
-    async lerVeiculosDaPeca() { return { veiculos: [VEICULO], observacaoVeiculos: "motor 1.4" }; },
+    async lerVeiculosDaPeca() { return { veiculos: lista, observacaoVeiculos: "motor 1.4" }; },
     async reservarEnvioDeVeiculos(id, registro) { gravados.push(["reserva", registro]); return reserva; },
     async atualizarAnuncio(id, mudanca) { gravados.push(["grava", mudanca]); }
   };
@@ -26,7 +26,7 @@ function cenario({ envio = [201, { created_compatibilities_count: 5 }], veiculos
     chamadas.push({ caminho, metodo: opcoes.method, corpo: opcoes.body && JSON.parse(opcoes.body) });
     let resposta = [200, ITEM];
     if (caminho === "/users/me") resposta = [200, dono];
-    else if (caminho.startsWith("/user-products/")) resposta = opcoes.method === "GET" ? [200, { products: [{ total: 4 }, {}] }] : envio;
+    else if (caminho.startsWith("/user-products/")) resposta = opcoes.method === "GET" ? [200, { products: [{ total: 4 }, {}] }] : typeof envio === "function" ? envio() : envio;
     else if (caminho.startsWith("/catalog_compatibilities/")) resposta = [200, { values: [] }];
     if (resposta[0] === null) throw new Error("sem resposta");
     return { status: resposta[0], json: async () => resposta[1] };
@@ -68,6 +68,28 @@ test("compatibilidade: recusa libera, falta de resposta trava e nada é marcado 
     assert.deepEqual(falso.gravados.at(-1)[1].veiculos.enviados, []);
     assert.equal(falso.escritas().length, 1);
   }
+});
+
+const muitos = total => Array.from({ length: total }, (_, i) => ({ ...VEICULO, ano: { id: String(100 + i) } }));
+
+test("compatibilidade: manda em lotes de 10 e grava o que já foi antes do lote seguinte", async () => {
+  const falso = cenario({ lista: muitos(24) });
+  const { corpo } = await falso.pedir("enviar", 24);
+
+  assert.deepEqual(falso.escritas().map(chamada => chamada.corpo.products_families.length), [10, 10, 4]);
+  assert.equal(falso.gravados[1][1].veiculos.enviados.length, 10);
+  assert.deepEqual([corpo.envio, corpo.criados, corpo.enviados, corpo.pendentes], ["criado", 15, 24, 0]);
+});
+
+test("compatibilidade: recusa no segundo lote para o envio e mantém o primeiro", async () => {
+  const respostas = [[201, { created_compatibilities_count: 5 }], [400, { details: ["motivo do Mercado Livre"] }]];
+  const falso = cenario({ lista: muitos(24), envio: () => respostas.shift() });
+  const { corpo } = await falso.pedir("enviar", 24);
+
+  assert.equal(falso.escritas().length, 2);
+  assert.deepEqual([corpo.envio, corpo.enviadosAgora, corpo.pendentes], ["recusado", 10, 14]);
+  assert.deepEqual(corpo.erros, ["motivo do Mercado Livre"]);
+  assert.equal(falso.gravados.at(-1)[1].veiculos.enviados.length, 10);
 });
 
 test("compatibilidade: não envia sem reserva, com lista diferente, já enviada ou em outra conta", async () => {

@@ -1,11 +1,14 @@
 // Veículos compatíveis de um anúncio já publicado: conferir o que está no anúncio e enviar os da ficha.
-// Só por clique de uma pessoa. Um envio por vez, sem repetir; o registro é gravado ANTES de sair.
+// Só por clique de uma pessoa. Um envio por vez, em lotes, sem repetir; cada lote é gravado ANTES de sair.
 // Recusa clara (4xx) libera novo envio; sem confirmação, trava. Nunca remove compatibilidade nem altera o anúncio.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 
 const DOMINIO_VEICULOS = "MLB-CARS_AND_VANS";
-const TEMPO_ENVIO_MS = 60 * 1000;
-// Teto de veículos por chamada informado na documentação.
+const TEMPO_ENVIO_MS = 30 * 1000;
+// Depois deste tempo não começa lote novo (a função tem tempo limite); o que faltar fica por enviar.
+const LIMITE_DO_CLIQUE_MS = 80 * 1000;
+// O Mercado Livre recusa mais de 10 por chamada ("products_families: size must be between 0 and 10").
+const POR_LOTE = 10;
 const MAXIMO = 200;
 const MAX_OBSERVACAO = 500;
 const ATRIBUTOS = [["marca", "BRAND"], ["modelo", "MODEL"], ["ano", "VEHICLE_YEAR"], ["versao", "SHORT_VERSION"], ["motor", "ENGINE"]];
@@ -43,7 +46,10 @@ export function montarCorpo(veiculos, observacao, categoriaId) {
 }
 
 function motivos(corpo) {
-  const causas = (Array.isArray(corpo?.cause) ? corpo.cause : []).map(causa => texto(causa?.message)).filter(Boolean);
+  const causas = [
+    ...(Array.isArray(corpo?.details) ? corpo.details : []).map(texto),
+    ...(Array.isArray(corpo?.cause) ? corpo.cause : []).map(causa => texto(causa?.message))
+  ].filter(Boolean);
   return causas.length ? causas.slice(0, 8) : [texto(corpo?.message) || "O Mercado Livre não informou o motivo."];
 }
 
@@ -58,7 +64,7 @@ async function lerNoAnuncio(ler, item, produtoId) {
   };
 }
 
-export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora = Date.now() }) {
+export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora = Date.now(), relogio = Date.now }) {
   const pecaId = Number(pedido?.pecaId);
   const acao = pedido?.acao;
   if (!Number.isInteger(pecaId) || pecaId <= 0 || !["conferir", "enviar"].includes(acao)) return falha(400, "Pedido inválido.");
@@ -113,36 +119,54 @@ export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora 
     return falha(409, "Não foi possível confirmar a conta de teste. Nada foi enviado.");
   }
 
-  const corpo = montarCorpo(pendentes, observacao, texto(item.category_id));
-  const chaves = pendentes.map(chaveDoVeiculo);
+  const categoriaId = texto(item.category_id);
   const em = new Date(agora).toISOString();
-  const reservado = await banco.reservarEnvioDeVeiculos(registro.id, { estado: "enviando", enviados: anteriores, ultimo: { em, chaves, corpo } });
-  if (!reservado) return falha(409, "Há um envio em andamento ou sem confirmação. Confira o anúncio no Mercado Livre.");
+  const inicio = relogio();
+  let enviados = anteriores;
+  let criados = 0;
+  let estado = null;
+  let ultimo = null;
 
-  const resposta = await chamar(buscar, `/user-products/${produtoId}/compatibilities`, {
-    method: "POST",
-    headers: { ...autorizacao, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(corpo)
-  }, TEMPO_ENVIO_MS);
+  for (let i = 0; i < pendentes.length; i += POR_LOTE) {
+    if (i && relogio() - inicio > LIMITE_DO_CLIQUE_MS) break;
+    const lote = pendentes.slice(i, i + POR_LOTE);
+    const corpo = montarCorpo(lote, observacao, categoriaId);
+    const chaves = lote.map(chaveDoVeiculo);
+    const antes = { estado: "enviando", enviados, ultimo: { em, chaves, corpo } };
+    if (i) await banco.atualizarAnuncio(registro.id, { veiculos: antes });
+    else if (!await banco.reservarEnvioDeVeiculos(registro.id, antes)) {
+      return falha(409, "Há um envio em andamento ou sem confirmação. Confira o anúncio no Mercado Livre.");
+    }
 
-  const criado = resposta.status === 200 || resposta.status === 201;
-  const recusado = resposta.status >= 400 && resposta.status < 500 && resposta.status !== 408 && resposta.status !== 409;
-  const estado = criado ? "criado" : recusado ? "recusado" : "sem_resposta";
-  const criados = Number.isInteger(resposta.corpo?.created_compatibilities_count) ? resposta.corpo.created_compatibilities_count : null;
-  await banco.atualizarAnuncio(registro.id, {
-    veiculos: { estado, enviados: criado ? [...anteriores, ...chaves] : anteriores, ultimo: { em, chaves, corpo, status: resposta.status, resposta: resposta.corpo } },
-    atualizado_em: em
-  });
+    const resposta = await chamar(buscar, `/user-products/${produtoId}/compatibilities`, {
+      method: "POST",
+      headers: { ...autorizacao, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(corpo)
+    }, TEMPO_ENVIO_MS);
+
+    const criado = resposta.status === 200 || resposta.status === 201;
+    const recusado = resposta.status >= 400 && resposta.status < 500 && resposta.status !== 408 && resposta.status !== 409;
+    estado = criado ? "criado" : recusado ? "recusado" : "sem_resposta";
+    ultimo = { em, chaves, corpo, status: resposta.status, resposta: resposta.corpo };
+    if (!criado) break;
+    enviados = [...enviados, ...chaves];
+    const total = resposta.corpo?.created_compatibilities_count;
+    criados = criados === null || !Number.isInteger(total) ? null : criados + total;
+  }
+
+  await banco.atualizarAnuncio(registro.id, { veiculos: { estado, enviados, ultimo }, atualizado_em: em });
+  const enviadosAgora = enviados.length - anteriores.length;
 
   return {
     status: 200,
     corpo: {
       envio: estado,
       criados,
-      erros: recusado ? motivos(resposta.corpo) : [],
-      pendentes: criado ? 0 : pendentes.length,
-      enviados: anteriores.length + (criado ? chaves.length : 0),
-      anuncio: criado ? await lerNoAnuncio(ler, item, produtoId) : null
+      enviadosAgora,
+      erros: estado === "recusado" ? motivos(ultimo.resposta) : [],
+      pendentes: pendentes.length - enviadosAgora,
+      enviados: enviados.length,
+      anuncio: enviadosAgora ? await lerNoAnuncio(ler, item, produtoId) : null
     }
   };
 }

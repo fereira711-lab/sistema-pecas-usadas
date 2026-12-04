@@ -28,7 +28,7 @@
     botaoEnviar.disabled = !pendentes;
     const aviso = {
       criado: resposta.criados === undefined ? "" : `<p><span class="pill pill--success">Enviado</span>${Number.isInteger(resposta.criados) ? ` O Mercado Livre criou ${resposta.criados} compatibilidades.` : ""}</p>`,
-      recusado: resposta.erros?.length ? `<p><span class="pill pill--warning">Recusado</span> Nada foi criado.</p><ul>${resposta.erros.map(erro => `<li>${escaparHtml(erro)}</li>`).join("")}</ul>` : "",
+      recusado: resposta.erros?.length ? `<p><span class="pill pill--warning">Recusado</span> ${resposta.enviadosAgora ? `${resposta.enviadosAgora} itens foram aceitos antes da recusa.` : "Nada foi criado."}</p><ul>${resposta.erros.map(erro => `<li>${escaparHtml(erro)}</li>`).join("")}</ul>` : "",
       enviando: `<p><span class="pill pill--warning">Sem confirmação</span> Confira no Mercado Livre. O Pátio não envia de novo.</p>`,
       sem_resposta: `<p><span class="pill pill--warning">Sem confirmação</span> Confira no Mercado Livre. O Pátio não envia de novo.</p>`
     }[resposta.envio] || "";
