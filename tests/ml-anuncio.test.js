@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { carregarScript } = require("./helpers/carregar-script");
 
 const carregar = () => import(pathToFileURL(path.join(__dirname, "..", "supabase", "functions", "_shared", "ml-anuncio.mjs")));
 
@@ -191,5 +192,32 @@ test("sincronizar: dúvida ou falha nunca é dada como ajustada", async () => {
     assert.equal(corpo.ok, false, JSON.stringify(caso));
     assert.ok(corpo.aviso);
     assert.ok(falso.escritas().length <= 1);
+  }
+});
+
+test("tela: o aviso só aparece quando mudou ou falhou, e falha oferece repetir", async () => {
+  const casos = [
+    { anuncio: null, escondido: true, chamadas: 0 },
+    { anuncio: { estado: "sem_resposta" }, escondido: false, chamadas: 0, texto: /sem confirmação/ },
+    { resposta: { ok: true, mudou: false }, escondido: true, chamadas: 1 },
+    { resposta: { ok: true, mudou: true, aviso: "Anúncio pausado." }, escondido: false, chamadas: 1, texto: /Anúncio pausado/ },
+    { resposta: { ok: false, aviso: "Recusado." }, escondido: false, chamadas: 1, texto: /data-sincronizar="7"/ },
+    { erro: "Sem rede.", escondido: false, chamadas: 1, texto: /estoque antigo[\s\S]*data-sincronizar/ }
+  ];
+
+  for (const caso of casos) {
+    const caixa = { hidden: true, innerHTML: "", addEventListener() {} };
+    const tela = carregarScript("js/ml-sincronizar.js", { elementos: { avisoAnuncio: caixa } });
+    let chamadas = 0;
+    tela.supabaseService = {
+      async buscarAnuncioDaPeca() { return "anuncio" in caso ? caso.anuncio : { estado: "publicado" }; },
+      async chamarFuncao() { chamadas += 1; if (caso.erro) throw new Error(caso.erro); return caso.resposta; }
+    };
+    tela.console = { error() {} };
+    await tela.mlSincronizar.sincronizar(7);
+
+    assert.equal(caixa.hidden, caso.escondido, JSON.stringify(caso));
+    assert.equal(chamadas, caso.chamadas);
+    if (caso.texto) assert.match(caixa.innerHTML, caso.texto);
   }
 });

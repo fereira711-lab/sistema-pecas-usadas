@@ -966,6 +966,7 @@ async function salvarEdicaoEntradaProduto(evento) {
     renderizarOpcoesOrigensEdicaoEntradaProduto();
     fecharFormularioEdicaoEntradaProduto();
     mensagemEntradasProduto.textContent = "Entrada de estoque atualizada com sucesso.";
+    await window.mlSincronizar?.sincronizar(contextoProduto.produto.id);
   } catch (erro) {
     console.error("Erro ao editar entrada de estoque:", erro);
     mostrarMensagemEdicaoEntradaProduto(erro?.message || "Não foi possível editar a entrada de estoque.", "warning");
@@ -1271,6 +1272,7 @@ async function excluirEntradaProduto(entradaId) {
     renderizarTela();
     renderizarOpcoesOrigensEntradaProduto();
     mensagemEntradasProduto.textContent = "Entrada de estoque excluída com sucesso.";
+    await window.mlSincronizar?.sincronizar(contextoProduto.produto.id);
   } catch (erro) {
     console.error("Erro ao excluir entrada de estoque:", erro);
     mensagemEntradasProduto.textContent = erro?.message || "Não foi possível excluir a entrada de estoque.";
