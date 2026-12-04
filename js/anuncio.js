@@ -45,9 +45,11 @@
     el("botaoReativar").hidden = !pode.reativar;
     el("botaoReativar").disabled = saldo < 1;
     el("botaoReativar").title = saldo < 1 ? "A peça está sem estoque" : "";
-    const comLink = /^https:\/\//.test(anuncio.link || "");
+    // O Mercado Livre devolve o endereço do anúncio com "http".
+    const link = String(anuncio.link || "").replace(/^http:\/\//, "https://");
+    const comLink = link.startsWith("https://");
     el("linkMercadoLivre").hidden = !comLink;
-    if (comLink) el("linkMercadoLivre").href = anuncio.link;
+    if (comLink) el("linkMercadoLivre").href = link;
     // Veículos só vão para anúncio confirmado.
     el("envioVeiculos").hidden = !publicado;
     el("abasAnuncio").querySelector('[data-aba="editar"]').hidden = !publicado;

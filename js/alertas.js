@@ -228,7 +228,9 @@ function descreverGrupo(grupo, dados) {
               celula(ultima.item_id || "—", "mono cell-nowrap"),
               celula(venda ? historico.descrever(ultima).texto : campos.join(", "))
             ],
-            acao: { texto: "Ver histórico", href: `anuncio.html?pecaId=${encodeURIComponent(item.pecaId)}&aba=historico` }
+            acao: { texto: "Ver histórico", href: `anuncio.html?pecaId=${encodeURIComponent(item.pecaId)}&aba=historico` },
+            // As linhas do histórico que este alerta resume.
+            vistos: item.linhas.map(registro => registro.id)
           };
         })
       };
@@ -293,7 +295,7 @@ function renderizarGrupo(grupo) {
   const linhas = grupo.linhas.map(linha => `
     <tr>
       ${linha.celulas.map((item, indice) => `<td data-label="${escaparHtml(grupo.colunas[indice][0])}"${item.classe ? ` class="${item.classe}"` : ""}>${item.html}</td>`).join("")}
-      <td class="alertas-tabela__acao"><a class="btn btn--secondary btn--compact" href="${escaparHtml(linha.acao.href)}">${escaparHtml(linha.acao.texto)}</a></td>
+      <td class="alertas-tabela__acao"><span class="row-actions"><a class="btn btn--secondary btn--compact" href="${escaparHtml(linha.acao.href)}">${escaparHtml(linha.acao.texto)}</a>${linha.vistos ? `<button type="button" class="btn btn--quiet btn--compact" data-vistos="${linha.vistos.map(Number).join(",")}">Marcar como visto</button>` : ""}</span></td>
     </tr>
   `).join("");
 
@@ -424,6 +426,24 @@ async function iniciarAlertas() {
     document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" });
   }
 }
+
+async function marcarComoVisto(botao) {
+  botao.disabled = true;
+  try {
+    await window.supabaseService.marcarHistoricoVisto(botao.dataset.vistos.split(",").map(Number));
+    mensagemAlertas.textContent = "";
+    await iniciarAlertas();
+  } catch (erro) {
+    console.error("Erro ao marcar como visto:", erro);
+    mensagemAlertas.textContent = "Não foi possível marcar como visto.";
+    botao.disabled = false;
+  }
+}
+
+gruposAlertas?.addEventListener("click", evento => {
+  const botao = evento.target.closest("[data-vistos]");
+  if (botao) marcarComoVisto(botao);
+});
 
 campoBuscaAlertas?.addEventListener("input", renderizarAlertas);
 
