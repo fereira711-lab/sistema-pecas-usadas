@@ -65,6 +65,7 @@
   }
 
   function conferir() {
+    el("resumoOpcionais").textContent = window.mlCamposCategoria.resumoDosOpcionais(opcionais);
     const pendencias = regras.calcularPendencias({
       preco: peca.precoVenda,
       saldo,
@@ -104,7 +105,6 @@
       + pedidos.map((item, indice) => montarCampo(item, `atributoPedido${indice}`, false)).join("");
     opcionais.innerHTML = demais.map((item, indice) => montarCampo(item, `atributoOutro${indice}`, false)).join("");
     el("blocoOpcionais").hidden = !demais.length;
-    el("resumoOpcionais").textContent = `Mais características (${demais.length}, opcionais)`;
   }
 
   function montarGarantia() {

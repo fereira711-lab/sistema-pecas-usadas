@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/base.css?v=16">
   <link rel="stylesheet" href="../css/ml-veiculos.css?v=2">
-  <link rel="stylesheet" href="../css/ml-anuncios.css?v=6">
+  <link rel="stylesheet" href="../css/ml-anuncios.css?v=7">
 </head>
 <body data-auth="protected" class="auth-checking ui-v2">
   <main class="page">
@@ -117,31 +117,6 @@
         </div>
       </section>
 
-      <section class="card bloco" aria-labelledby="tituloParteCaracteristicas">
-        <div class="bloco__topo">
-          <h2 class="card__title" id="tituloParteCaracteristicas">Características</h2>
-          <button type="button" id="botaoSalvarCaracteristicas" class="btn btn--primary btn--compact" disabled>Salvar</button>
-        </div>
-        <p class="field__hint" id="categoriaEdicao"></p>
-        <div class="campos-anuncio">
-          <div class="field">
-            <label class="field__label" for="condicaoEdicao">Condição da peça</label>
-            <select id="condicaoEdicao" class="select">
-              <option value="">Escolha a condição</option>
-              <option value="novo">Novo</option>
-              <option value="usado">Usado</option>
-              <option value="recondicionado">Recondicionado</option>
-            </select>
-            <span class="field__hint" id="avisoCondicao"></span>
-          </div>
-          <div class="campos-anuncio__grupo" id="obrigatoriosEdicao"></div>
-        </div>
-        <details id="blocoOpcionaisEdicao" hidden>
-          <summary id="resumoOpcionaisEdicao">Mais características</summary>
-          <div class="campos-anuncio" id="opcionaisEdicao"></div>
-        </details>
-      </section>
-
       <section class="card bloco" aria-labelledby="tituloParteEnvio">
         <div class="bloco__topo">
           <h2 class="card__title" id="tituloParteEnvio">Envio</h2>
@@ -162,6 +137,31 @@
           </div>
         </div>
         <label class="field__hint"><input type="checkbox" id="enviarEmbalagem"> Enviar a embalagem ao anúncio (fica gravada na peça)</label>
+      </section>
+
+      <section class="card bloco bloco--inteiro" aria-labelledby="tituloParteCaracteristicas">
+        <div class="bloco__topo">
+          <h2 class="card__title" id="tituloParteCaracteristicas">Características</h2>
+          <button type="button" id="botaoSalvarCaracteristicas" class="btn btn--primary btn--compact" disabled>Salvar</button>
+        </div>
+        <p class="field__hint" id="categoriaEdicao"></p>
+        <div class="campos-anuncio">
+          <div class="field">
+            <label class="field__label" for="condicaoEdicao">Condição da peça</label>
+            <select id="condicaoEdicao" class="select">
+              <option value="">Escolha a condição</option>
+              <option value="novo">Novo</option>
+              <option value="usado">Usado</option>
+              <option value="recondicionado">Recondicionado</option>
+            </select>
+            <span class="field__hint" id="avisoCondicao"></span>
+          </div>
+          <div class="campos-anuncio__grupo" id="obrigatoriosEdicao"></div>
+        </div>
+        <details id="blocoOpcionaisEdicao" open hidden>
+          <summary id="resumoOpcionaisEdicao">Mais características</summary>
+          <div class="campos-anuncio" id="opcionaisEdicao"></div>
+        </details>
       </section>
       </div>
 
@@ -296,8 +296,8 @@
   <script src="../js/ml-veiculos.js?v=2"></script>
   <script src="../js/ml-no-anuncio.js?v=3"></script>
   <script src="../js/ml-envio-veiculos.js?v=4"></script>
-  <script src="../js/ml-campos-categoria.js?v=2"></script>
-  <script src="../js/ml-editar-anuncio.js?v=2"></script>
+  <script src="../js/ml-campos-categoria.js?v=3"></script>
+  <script src="../js/ml-editar-anuncio.js?v=3"></script>
   <script src="../js/ml-pedidos-tela.js?v=3"></script>
   <script src="../js/anuncio.js?v=12"></script>
   <script src="../js/sidebar.js?v=19"></script>

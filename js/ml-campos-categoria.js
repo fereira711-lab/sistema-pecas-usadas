@@ -84,6 +84,13 @@
     document.addEventListener("change", acompanhar, true);
   }
 
+  // "Não se aplica" também conta como respondido.
+  function resumoDosOpcionais(caixa) {
+    const campos = [...caixa.querySelectorAll("[data-atributo]")];
+    const preenchidas = campos.filter(campo => campo.value.trim() || campo.closest(".field").querySelector("[data-nsa]")?.checked).length;
+    return `Mais características · ${preenchidas} de ${campos.length} preenchidas (opcionais)`;
+  }
+
   function montarCampo(item, id, obrigatorio) {
     const dispensa = obrigatorio ? "" : `<label class="field__hint"><input type="checkbox" data-nsa="${escapar(item.id)}"> Não se aplica</label>`;
     return `
@@ -95,5 +102,5 @@
         </div>`;
   }
 
-  window.mlCamposCategoria = { montarCampo, escrever, pedido };
+  window.mlCamposCategoria = { montarCampo, escrever, pedido, resumoDosOpcionais };
 })();

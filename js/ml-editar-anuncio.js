@@ -202,7 +202,6 @@
       + pedidos.map((item, indice) => montarCampo(item, `edicaoPedido${indice}`, false)).join("");
     el("opcionaisEdicao").innerHTML = demais.map((item, indice) => montarCampo(item, `edicaoOutro${indice}`, false)).join("");
     el("blocoOpcionaisEdicao").hidden = !demais.length;
-    el("resumoOpcionaisEdicao").textContent = `Mais características (${demais.length}, opcionais)`;
     entradas().forEach(campo => escreverValor(campo, campos.atributos[campo.dataset.atributo] ?? ""));
 
     const peca = contexto.obterPeca();
@@ -296,10 +295,15 @@
   /* ---------- Comum ---------- */
   function conferir() {
     contarTitulo();
+    contarOpcionais();
     el("botaoSalvarFotos").disabled = !fotosNovas();
     el("botaoSalvarCaracteristicas").disabled = !caracteristicasNovas();
     el("botaoSalvarVenda").disabled = !envioNovo();
     contexto.conferirCartao();
+  }
+
+  function contarOpcionais() {
+    el("resumoOpcionaisEdicao").textContent = window.mlCamposCategoria.resumoDosOpcionais(el("opcionaisEdicao"));
   }
 
   const pendente = {
