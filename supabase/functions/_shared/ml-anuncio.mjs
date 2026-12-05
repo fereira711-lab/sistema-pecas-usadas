@@ -135,6 +135,7 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
   };
   if (base) await anotar(() => linhasDeMudanca({ registro, pecaId, antes: base, depois: inicial, base, origem: "mercado_livre", agora }));
   let escreveu = false;
+  let respondeu = false; // A última escrita teve resposta clara (aceita ou recusada).
 
   // O dono do token é conferido no próprio Mercado Livre antes de qualquer escrita.
   const contaConfere = async () => {
@@ -157,6 +158,7 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
     const lido = relido.status === 200 && Boolean(relido.corpo);
     item = lido ? relido : { status: relido.status, corpo: {} };
     ok = lido && conferiu(relido.corpo);
+    respondeu = lido && envio.status >= 200 && envio.status < 500 && envio.status !== 408 && envio.status !== 409 && envio.status !== 429;
     mudou = mudou || ok;
     if (ok) aviso = feito;
     else if (lido && envio.status >= 400 && envio.status < 500 && envio.status !== 408 && envio.status !== 409) {
@@ -203,6 +205,29 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
     return soEstoque && (marcado || detalhes.includes("out_of_stock"));
   };
 
+  // Estoque zerado: tenta deixar o anúncio com quantidade 0 (o Mercado Livre o pausa por falta de estoque).
+  // Quando ele não aceita (depende do produto e do tipo de anúncio), vale só a pausa. Pausa feita à mão não é tocada.
+  const podeZerar = () => {
+    const atual = texto(item.corpo.status);
+    return atual === "active" || (atual === "paused" && item.corpo.available_quantity > 0 && parouPorEstoque(item.corpo));
+  };
+  const zerar = async () => {
+    const estavaAtivo = texto(item.corpo.status) === "active";
+    if (await alterar({ available_quantity: 0 }, corpo => corpo.available_quantity === 0 && corpo.status === "paused",
+      "Anúncio pausado sem estoque (quantidade 0).")) return estavaAtivo;
+    // Sem resposta clara, nada mais é enviado agora.
+    if (!respondeu) return false;
+    if (texto(item.corpo.status) === "active") return mudarSituacao("pausar");
+    if (texto(item.corpo.status) === "paused") {
+      // Já não vende: a quantidade antiga fica guardada no Mercado Livre.
+      ok = true;
+      aviso = estavaAtivo ? MUDANCAS.pausar.feito : "";
+      mudou = mudou || estavaAtivo;
+      return estavaAtivo;
+    }
+    return false;
+  };
+
   if (acao === "sincronizar" || acao === "igualar") {
     const atual = texto(item.corpo.status);
     const anunciada = item.corpo.available_quantity;
@@ -213,9 +238,9 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
       // Encerrado não vende: nada a fazer.
       if (acao === "igualar") aviso = "O anúncio está encerrado. Nada foi enviado.";
     } else if (saldo <= 0) {
-      if (atual === "active") {
+      if (podeZerar()) {
         if (!await contaConfere()) return falha(409, SEM_CONTA);
-        pausouSemEstoque = await mudarSituacao("pausar");
+        pausouSemEstoque = await zerar();
       } else if (atual !== "paused") conferirNoSite("Estoque zerado e o anúncio não está ativo nem pausado.");
     } else if (!Number.isInteger(anunciada)) {
       conferirNoSite("Não foi possível ler a quantidade anunciada.");
@@ -248,10 +273,10 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
     const anunciada = item.corpo.available_quantity;
     const saldo = await lerSaldo();
     const reduzir = saldo > 0 && ["active", "paused"].includes(atual) && Number.isInteger(anunciada) && anunciada > saldo;
-    const pausar = saldo <= 0 && atual === "active";
+    const pausar = saldo <= 0 && podeZerar();
     if (reduzir || pausar) {
       if (!await contaConfere()) return falha(409, SEM_CONTA);
-      if (pausar) pausouSemEstoque = await mudarSituacao("pausar");
+      if (pausar) pausouSemEstoque = await zerar();
       else await mudarQuantidade(saldo);
     }
   }

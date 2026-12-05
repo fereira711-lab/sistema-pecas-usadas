@@ -60,7 +60,8 @@
     const inteiro = valor => (Number.isInteger(valor) ? String(valor) : "—");
     if (id === "preco") return typeof lido.preco === "number" ? window.moedaUtils.formatarMoedaBR(lido.preco) : "—";
     if (id === "tipo") return window.mlAnuncios.nomeDoTipo(lido.tipo || anuncio?.tipo);
-    if (id === "noanuncio") return inteiro(lido.quantidade);
+    // Pausado não vende, mesmo que o Mercado Livre guarde a quantidade antiga.
+    if (id === "noanuncio") return lido.status === "paused" && lido.quantidade > 0 ? "0 à venda (pausado)" : inteiro(lido.quantidade);
     if (id === "condicao") return lido.condicao || CONDICOES[peca?.condicao] || "—";
     if (id === "categoria") return categoria(peca);
     if (id === "garantia") return lido.garantia || garantia(anuncio?.termos);

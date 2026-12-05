@@ -42,6 +42,8 @@ function cenario({ registro = REGISTRO, item = [200, ITEM], descricao = [404, {}
       resposta = mudanca;
       // O anúncio falso aplica o que foi aceito, para a releitura refletir a escrita.
       if (mudanca[0] === 200) atual = { ...atual, ...JSON.parse(opcoes.body) };
+      // Como no Mercado Livre: quantidade 0 pausa por falta de estoque.
+      if (mudanca[0] === 200 && JSON.parse(opcoes.body).available_quantity === 0) atual = { ...atual, status: "paused", sub_status: ["out_of_stock"] };
     } else resposta = depois && chamadas.some(chamada => chamada.metodo === "PUT") ? depois : [item[0], atual];
     if (resposta[0] === null) throw new Error("sem resposta");
     return { status: resposta[0], json: async () => resposta[1] };
@@ -159,8 +161,8 @@ test("reativar: se o ajuste da quantidade falha, não reativa", async () => {
 test("sincronizar: estoque zerado pausa; estoque menor reduz a quantidade", async () => {
   const zerado = cenario({ item: [200, ATIVO], saldo: 0 });
   const pausa = (await zerado.consultar("sincronizar")).corpo;
-  assert.deepEqual(corpos(zerado), [{ status: "paused" }]);
-  assert.equal(pausa.mudou, true);
+  assert.deepEqual(corpos(zerado), [{ available_quantity: 0 }]);
+  assert.deepEqual([pausa.mudou, pausa.situacao.status, pausa.situacao.quantidade], [true, "paused", 0]);
 
   const menor = cenario({ item: [200, { ...ATIVO, available_quantity: 3 }], saldo: 2 });
   const ajuste = (await menor.consultar("sincronizar")).corpo;
@@ -557,7 +559,7 @@ test("devolução a caminho: só reduz ou pausa, nunca aumenta nem reativa", asy
 
   const pausa = cenario({ registro: COM_LEITURA, item: ativo(1), saldo: 0 });
   await pausa.consultar("segurar");
-  assert.deepEqual(pausa.escritas().map(chamada => chamada.corpo), [{ status: "paused" }]);
+  assert.deepEqual(pausa.escritas().map(chamada => chamada.corpo), [{ available_quantity: 0 }]);
 
   const sobe = cenario({ registro: COM_LEITURA, item: ativo(1), saldo: 5 });
   await sobe.consultar("segurar");
@@ -704,4 +706,39 @@ test("leitura recusada por excesso (429): tenta de novo antes de deixar para a r
   const insiste = avisos({ pedido: pago, reclamacao, devolucao: [429, {}] });
   assert.equal(await insiste.enviar(modulo, "post_purchase", "/post-purchase/v1/claims/77"), false);
   assert.deepEqual(insiste.esperas, [1500, 4000]);
+});
+
+test("estoque zerado: se o Mercado Livre recusa a quantidade 0, só pausa; pausa à mão não é tocada", async () => {
+  const recusaZero = opcoes => {
+    const falso = cenario(opcoes);
+    const original = falso.buscar;
+    falso.buscar = async (url, pedido) => {
+      if (pedido.method === "PUT" && JSON.parse(pedido.body).available_quantity === 0) {
+        falso.chamadas.push({ caminho: new URL(url).pathname, metodo: "PUT", corpo: JSON.parse(pedido.body) });
+        return { status: 400, json: async () => ({ message: "invalid quantity" }) };
+      }
+      return original(url, pedido);
+    };
+    falso.sincronizar = async () => (await carregar()).consultarAnuncio({ env: ENV, banco: falso.banco, buscar: falso.buscar, pedido: { pecaId: 7, acao: "sincronizar" } });
+    return falso;
+  };
+
+  const ativo = recusaZero({ item: [200, ATIVO], saldo: 0 });
+  const pausa = (await ativo.sincronizar()).corpo;
+  assert.deepEqual(corpos(ativo), [{ available_quantity: 0 }, { status: "paused" }]);
+  assert.deepEqual([pausa.ok, pausa.situacao.status], [true, "paused"]);
+  assert.equal(ativo.gravados[0].resposta.pausadoSemEstoque, true);
+
+  const marcado = { ...REGISTRO, resposta: { pausadoSemEstoque: true } };
+  const doPatio = recusaZero({ registro: marcado, item: [200, { ...PAUSADO, sub_status: ["paused_by_seller"] }], saldo: 0 });
+  const quieto = (await doPatio.sincronizar()).corpo;
+  assert.deepEqual([corpos(doPatio).length, quieto.ok], [1, true]);
+
+  const aMao = cenario({ item: [200, { ...PAUSADO, sub_status: ["paused_by_seller"] }], saldo: 0 });
+  await aMao.consultar("sincronizar");
+  assert.equal(aMao.escritas().length, 0);
+
+  const { mlCamposAnuncio } = carregarScript("js/ml-campos-anuncio.js");
+  const noAnuncio = (status, quantidade) => mlCamposAnuncio.texto("noanuncio", { situacao: { status, quantidade } });
+  assert.deepEqual([noAnuncio("paused", 1), noAnuncio("paused", 0), noAnuncio("active", 2)], ["0 à venda (pausado)", "0", "2"]);
 });
