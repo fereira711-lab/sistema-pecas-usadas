@@ -169,3 +169,22 @@ test("histórico: mudança de tipo, garantia e característica vira linha; leitu
   assert.equal(linhas[2].depois, "Marca: Ford");
   assert.deepEqual(compararLeituras({}, depois), []);
 });
+
+test("vários valores: vão separados por vírgula e a releitura vale em qualquer ordem", async () => {
+  CATEGORIA["/categories/MLB200"] = CATEGORIA["/categories/MLB100"];
+  CATEGORIA["/categories/MLB200/attributes"] = [{ id: "POSICAO", name: "Posição", value_type: "string", tags: { multivalued: true } }];
+  CATEGORIA["/categories/MLB200/sale_terms"] = [];
+  const falso = cenario({ item: { ...ITEM, category_id: "MLB200", attributes: [{ id: "POSICAO", name: "Posição", value_name: "Direita", values: [{ name: "Direita" }, { name: "Esquerda" }] }] } });
+  // O que já tem vários valores é comparado pelo conjunto lido.
+  const { corpo } = await falso.editar({ caracteristicas: { atributos: { POSICAO: "Traseira, Dianteira" } }, conferido: { atributos: { POSICAO: "Direita, Esquerda" } } });
+  assert.deepEqual(falso.escritas(), [["PUT", "/items/MLB999", { attributes: [{ id: "POSICAO", value_name: "Traseira, Dianteira" }] }]]);
+  assert.equal(corpo.ok, true);
+  assert.equal(corpo.campos.atributos.POSICAO, "Traseira, Dianteira");
+});
+
+test("título, preço e tipo saem num pedido só, com o tipo antes de qualquer descrição", async () => {
+  const falso = cenario();
+  const { corpo } = await falso.editar({ preco: 600, titulo: "Peça teste nova", venda: { tipo: "gold_pro" }, conferido: { preco: 500, titulo: "Peça teste", tipo: "gold_special" } });
+  assert.deepEqual(falso.escritas().map(([metodo, caminho]) => `${metodo} ${caminho}`), ["PUT /items/MLB999", "PUT /items/MLB999", "POST /items/MLB999/listing_type"]);
+  assert.equal(corpo.ok, true);
+});

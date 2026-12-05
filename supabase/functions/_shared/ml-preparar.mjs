@@ -56,7 +56,11 @@ function lerAtributo(item) {
     id: item.id,
     nome: texto(item.name) || item.id,
     tipo: texto(item.value_type),
-    valores: valoresDe(item).slice(0, 300)
+    valores: valoresDe(item).slice(0, 300),
+    // Marcas do Mercado Livre: pode ser exigido conforme o caso, exigido em peça nova, aceita vários valores.
+    ...(item.tags?.conditional_required ? { condicional: true } : {}),
+    ...(item.tags?.new_required ? { novo: true } : {}),
+    ...(item.tags?.multivalued ? { multiplo: true } : {})
   };
   if (atributo.tipo !== "number_unit") return atributo;
   const unidades = (Array.isArray(item.allowed_units) ? item.allowed_units : []).map(unidade => texto(unidade?.name)).filter(Boolean);
@@ -81,6 +85,10 @@ export function lerAtributos(lista) {
   const opcionais = editaveis
     .filter(item => item.tags?.required !== true && (!item.tags?.hidden || ESCONDIDOS_VISIVEIS.has(item.id)))
     .map(lerAtributo);
+  // O motivo de não ter código acompanha o código quando ele pode ser exigido.
+  if (opcionais.some(item => item.id === "GTIN" && item.condicional)) {
+    opcionais.filter(item => item.id === "EMPTY_GTIN_REASON").forEach(item => { item.condicional = true; });
+  }
   return { condicoes, obrigatorios, opcionais };
 }
 

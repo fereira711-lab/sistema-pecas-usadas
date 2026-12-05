@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prévia · Anúncio compacto · Pátio Peças</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/base.css?v=16">
+  <link rel="stylesheet" href="anuncio-compacto-ui-preview.css">
+</head>
+<body class="ui-v2">
+  <main class="page">
+    <p class="pill pill--warning">Prévia com dados inventados: nada é enviado ao Mercado Livre</p>
+
+    <!-- Faixa fixa: o que importa do anúncio, em qualquer aba -->
+    <header class="card faixa">
+      <span class="thumb faixa__foto"><img id="fotoCapa" alt="Capa do anúncio"></span>
+      <div class="faixa__texto">
+        <h1 class="faixa__titulo">Teste - Cabeçote Onix Prisma 1.4</h1>
+        <p class="faixa__dados"><span class="mono">MLB5648548089 · P-000001</span> <span class="pill pill--success">Ativo</span> <strong>R$ 1.500,00</strong> · Clássico · 1 em estoque · 1 no anúncio</p>
+      </div>
+      <p class="faixa__acoes">
+        <button type="button" class="btn btn--secondary btn--compact">Atualizar</button>
+        <button type="button" class="btn btn--secondary btn--compact">Pausar</button>
+        <button type="button" class="btn btn--quiet btn--compact">Ver no Mercado Livre</button>
+        <button type="button" class="btn btn--quiet btn--compact">Ver peça</button>
+        <button type="button" class="btn btn--quiet btn--compact">Ler de novo</button>
+      </p>
+    </header>
+
+    <p>
+      <span class="segmented" role="group" aria-label="Partes do anúncio">
+        <button type="button" class="segmented__item" aria-pressed="true">Anúncio</button>
+        <button type="button" class="segmented__item" aria-pressed="false">Veículos compatíveis <span class="segmented__count">26</span></button>
+        <button type="button" class="segmented__item" aria-pressed="false">Histórico <span class="segmented__count">4</span></button>
+      </span>
+    </p>
+
+    <div class="edicao">
+      <section class="card bloco" data-bloco>
+        <div class="bloco__topo">
+          <h2 class="card__title">Fotos <span class="field__hint">arraste para mudar a ordem; a primeira é a capa</span></h2>
+          <button type="button" class="btn btn--primary btn--compact" data-salvar disabled>Salvar fotos</button>
+        </div>
+        <ul class="fotos" id="fotos" aria-label="Fotos do anúncio, na ordem"></ul>
+        <details class="guardadas">
+          <summary>Fotos da peça fora do anúncio (<span id="contagemGuardadas">0</span>)</summary>
+          <ul class="fotos fotos--pequenas" id="guardadas"></ul>
+        </details>
+      </section>
+
+      <section class="card bloco" data-bloco>
+        <div class="bloco__topo">
+          <h2 class="card__title">Título, preço e venda</h2>
+          <button type="button" class="btn btn--primary btn--compact" data-salvar disabled>Salvar</button>
+        </div>
+        <div class="campos">
+          <label class="field campos__inteiro"><span class="field__label">Título <span class="field__hint" id="contagemTitulo"></span></span><input class="input" id="titulo" maxlength="60" value="Teste - Cabeçote Onix Prisma 1.4"></label>
+          <label class="field"><span class="field__label">Preço (R$)</span><input class="input" type="number" value="1500"><span class="field__hint"><input type="checkbox" checked> Gravar também na peça</span></label>
+          <label class="field"><span class="field__label">Tipo</span><select class="select"><option>Clássico</option><option>Premium</option></select></label>
+          <label class="field"><span class="field__label">Garantia</span><select class="select"><option>Do vendedor</option><option>De fábrica</option><option>Sem garantia</option></select></label>
+          <label class="field"><span class="field__label">Prazo</span><input class="input" type="number" value="3"></label>
+          <label class="field"><span class="field__label">Unidade</span><select class="select"><option>dias</option><option>meses</option><option>anos</option></select></label>
+          <label class="field campos__inteiro"><span class="field__label">Descrição</span><textarea class="input" rows="4">Anúncio de teste. Não comprar.
+Compatível com: onix 1.4</textarea></label>
+        </div>
+      </section>
+
+      <section class="card bloco" data-bloco>
+        <div class="bloco__topo">
+          <h2 class="card__title">Características <span class="field__hint">Cabeçotes</span></h2>
+          <button type="button" class="btn btn--primary btn--compact" data-salvar disabled>Salvar</button>
+        </div>
+        <div class="campos">
+          <label class="field"><span class="field__label">Condição</span><select class="select"><option>Novo</option><option>Usado</option><option>Recondicionado</option></select></label>
+          <label class="field"><span class="field__label">Marca</span><input class="input" value="Fiat"></label>
+          <label class="field"><span class="field__label">Número de peça</span><input class="input" value="12345"></label>
+          <label class="field"><span class="field__label">Tipo de veículo</span><select class="select"><option>Carro/Caminhonete</option></select></label>
+        </div>
+        <details>
+          <summary>Mais características (16, opcionais)</summary>
+          <div class="campos">
+            <label class="field"><span class="field__label">Material</span><input class="input"><span class="field__hint"><input type="checkbox"> Não se aplica</span></label>
+            <label class="field"><span class="field__label">Cilindradas</span><input class="input"></label>
+            <label class="field"><span class="field__label">Origem</span><input class="input"></label>
+          </div>
+        </details>
+      </section>
+
+      <section class="card bloco" data-bloco>
+        <div class="bloco__topo">
+          <h2 class="card__title">Envio</h2>
+          <button type="button" class="btn btn--primary btn--compact" data-salvar disabled>Salvar</button>
+        </div>
+        <div class="campos">
+          <label class="field"><span class="field__label">Altura (cm)</span><input class="input" type="number" value="30"></label>
+          <label class="field"><span class="field__label">Largura (cm)</span><input class="input" type="number" value="35"></label>
+          <label class="field"><span class="field__label">Comprimento (cm)</span><input class="input" type="number" value="40"></label>
+          <label class="field"><span class="field__label">Peso (kg)</span><input class="input" type="number" value="8"></label>
+          <label class="field"><span class="field__label">Retirar pessoalmente</span><select class="select"><option>Ofereço</option><option>Não ofereço</option></select></label>
+        </div>
+        <label class="field__hint"><input type="checkbox"> Enviar a embalagem ao anúncio</label>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const imagem = (numero, tom) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="hsl(${tom},30%,75%)"/><text x="60" y="74" font-size="40" text-anchor="middle" font-family="sans-serif">${numero}</text></svg>`)}`;
+    let fotos = [1, 2, 3, 4].map(numero => imagem(numero, numero * 55));
+    let guardadas = [5, 6].map(numero => imagem(numero, numero * 55));
+    const el = id => document.getElementById(id);
+    const mudou = bloco => { bloco.querySelector("[data-salvar]").disabled = false; };
+    const blocoFotos = el("fotos").closest("[data-bloco]");
+
+    function desenhar(foco) {
+      el("fotos").innerHTML = fotos.map((url, indice) => `<li class="foto" tabindex="0" data-indice="${indice}" aria-label="Foto ${indice + 1}. Setas mudam a ordem.">
+          <img src="${url}" alt="" draggable="false">
+          ${indice ? `<span class="foto__ordem">${indice + 1}</span>` : '<span class="foto__ordem foto__ordem--capa">Capa</span>'}
+          <button type="button" class="foto__tirar" data-tirar="${indice}" aria-label="Tirar foto ${indice + 1}">×</button>
+        </li>`).join("") + '<li><button type="button" class="foto foto--nova" id="nova">+<span>Adicionar</span></button></li>';
+      el("guardadas").innerHTML = guardadas.map((url, indice) => `<li><button type="button" class="foto" data-incluir="${indice}" aria-label="Incluir no anúncio"><img src="${url}" alt=""></button></li>`).join("");
+      el("contagemGuardadas").textContent = guardadas.length;
+      el("fotoCapa").src = fotos[0] || "";
+      if (foco !== undefined) el("fotos").children[foco]?.focus();
+    }
+
+    function mover(de, para) {
+      if (para < 0 || para >= fotos.length || de === para) return false;
+      fotos.splice(para, 0, ...fotos.splice(de, 1));
+      mudou(blocoFotos);
+      return true;
+    }
+
+    // Arrastar com mouse ou dedo; no teclado, setas.
+    let arrastando = null;
+    el("fotos").addEventListener("pointerdown", evento => {
+      const foto = evento.target.closest("[data-indice]");
+      if (!foto || evento.target.closest("[data-tirar]")) return;
+      evento.preventDefault();
+      arrastando = Number(foto.dataset.indice);
+      foto.classList.add("foto--arrastando");
+    });
+    document.addEventListener("pointermove", evento => {
+      if (arrastando === null) return;
+      const alvo = document.elementFromPoint(evento.clientX, evento.clientY)?.closest("#fotos [data-indice]");
+      if (!alvo) return;
+      const para = Number(alvo.dataset.indice);
+      if (mover(arrastando, para)) {
+        arrastando = para;
+        desenhar();
+        el("fotos").children[para].classList.add("foto--arrastando");
+      }
+    });
+    const soltar = () => { if (arrastando !== null) { arrastando = null; desenhar(); } };
+    document.addEventListener("pointerup", soltar);
+    document.addEventListener("pointercancel", soltar);
+    el("fotos").addEventListener("keydown", evento => {
+      const foto = evento.target.closest("[data-indice]");
+      const passo = { ArrowLeft: -1, ArrowRight: 1 }[evento.key];
+      if (!foto || !passo) return;
+      evento.preventDefault();
+      const de = Number(foto.dataset.indice);
+      if (mover(de, de + passo)) desenhar(de + passo);
+    });
+    blocoFotos.addEventListener("click", evento => {
+      const tirar = evento.target.closest("[data-tirar]");
+      const incluir = evento.target.closest("[data-incluir]");
+      if (tirar) guardadas.push(...fotos.splice(Number(tirar.dataset.tirar), 1));
+      else if (incluir) fotos.push(...guardadas.splice(Number(incluir.dataset.incluir), 1));
+      else return;
+      mudou(blocoFotos);
+      desenhar();
+    });
+
+    const contar = () => { el("contagemTitulo").textContent = `${el("titulo").value.length}/60`; };
+    el("titulo").addEventListener("input", contar);
+    document.querySelectorAll("[data-bloco]").forEach(bloco => bloco.addEventListener("input", () => mudou(bloco)));
+    document.querySelectorAll("[data-salvar]").forEach(botao => botao.addEventListener("click", () => {
+      if (window.confirm("Prévia: no sistema, esta parte seria enviada ao Mercado Livre.")) botao.disabled = true;
+    }));
+    contar();
+    desenhar();
+  </script>
+</body>
+</html>

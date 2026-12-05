@@ -57,7 +57,7 @@
   }
 
   function naoSeAplica() {
-    return [...opcionais.querySelectorAll("[data-nsa]:checked")].map(campo => campo.dataset.nsa);
+    return [...campos.querySelectorAll("[data-nsa]:checked"), ...opcionais.querySelectorAll("[data-nsa]:checked")].map(campo => campo.dataset.nsa);
   }
 
   function garantia() {
@@ -96,11 +96,15 @@
   function montarCampos() {
     const exigidos = detalhes?.obrigatorios || [];
     const extras = detalhes?.opcionais || [];
-    const { montarCampo } = window.mlCamposCategoria;
-    campos.innerHTML = exigidos.map((item, indice) => montarCampo(item, `atributo${indice}`, true)).join("");
-    opcionais.innerHTML = extras.map((item, indice) => montarCampo(item, `atributo${exigidos.length + indice}`, false)).join("");
-    el("blocoOpcionais").hidden = !extras.length;
-    el("resumoOpcionais").textContent = `Mais características (${extras.length}, opcionais)`;
+    const { montarCampo, pedido } = window.mlCamposCategoria;
+    // À vista: os obrigatórios e os que o Mercado Livre pode cobrar. O resto fica recolhido.
+    const pedidos = extras.filter(pedido);
+    const demais = extras.filter(item => !pedido(item));
+    campos.innerHTML = exigidos.map((item, indice) => montarCampo(item, `atributo${indice}`, true)).join("")
+      + pedidos.map((item, indice) => montarCampo(item, `atributoPedido${indice}`, false)).join("");
+    opcionais.innerHTML = demais.map((item, indice) => montarCampo(item, `atributoOutro${indice}`, false)).join("");
+    el("blocoOpcionais").hidden = !demais.length;
+    el("resumoOpcionais").textContent = `Mais características (${demais.length}, opcionais)`;
   }
 
   function montarGarantia() {
@@ -394,10 +398,11 @@
     tipoAnuncio.value = ficha.tipoAnuncio || "";
     camposDaFicha().forEach(campo => {
       const valor = ficha.campos?.[chaveDoCampo(campo)];
-      if (valor) campo.value = valor;
+      if (valor) window.mlCamposCategoria.escrever(campo, valor);
     });
     (ficha.naoSeAplica || []).forEach(id => {
-      const marca = opcionais.querySelector(`[data-nsa="${CSS.escape(id)}"]`);
+      const seletor = `[data-nsa="${CSS.escape(id)}"]`;
+      const marca = campos.querySelector(seletor) || opcionais.querySelector(seletor);
       if (marca) marca.click();
     });
     garantiaTipo.value = ficha.garantia?.tipo || "";
@@ -502,14 +507,14 @@
   condicao.addEventListener("change", salvarCondicao);
   titulo.addEventListener("input", conferir);
   campos.addEventListener("input", conferir);
-  opcionais.addEventListener("change", evento => {
+  [campos, opcionais].forEach(caixa => caixa.addEventListener("change", evento => {
     const marca = evento.target.dataset.nsa;
     if (marca) {
-      opcionais.querySelectorAll(`[data-atributo="${CSS.escape(marca)}"], [data-unidade="${CSS.escape(marca)}"]`)
+      caixa.querySelectorAll(`[data-atributo="${CSS.escape(marca)}"], [data-unidade="${CSS.escape(marca)}"]`)
         .forEach(campo => { campo.disabled = evento.target.checked; });
     }
     conferir();
-  });
+  }));
   [garantiaTipo, garantiaPrazo].forEach(campo => campo.addEventListener("input", conferir));
   botaoValidar.addEventListener("click", validar);
   tipoAnuncio.addEventListener("change", conferir);

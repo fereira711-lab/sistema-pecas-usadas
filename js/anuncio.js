@@ -36,6 +36,7 @@
     el("situacaoAnuncio").textContent = !publicado
       ? "O envio ficou sem confirmação. Não publique de novo: confira antes no Mercado Livre."
       : anuncio.situacao ? window.mlAnuncioRegras.complementarSituacao(anuncio.situacao) : "Situação ainda não lida.";
+    el("situacaoAnuncio").hidden = !el("situacaoAnuncio").textContent;
     el("botaoSituacao").hidden = !pode.atualizar;
     el("botaoDescricao").hidden = !pode.descricao;
     el("botaoPausar").hidden = !pode.pausar;
@@ -50,7 +51,11 @@
     if (comLink) el("linkMercadoLivre").href = link;
     // Veículos só vão para anúncio confirmado.
     el("envioVeiculos").hidden = !publicado;
-    el("abasAnuncio").querySelector('[data-aba="editar"]').hidden = !publicado;
+    el("botaoLerEdicao").hidden = !publicado;
+    const abaEdicao = el("abasAnuncio").querySelector('[data-aba="editar"]');
+    abaEdicao.hidden = !publicado;
+    // Envio sem confirmação não tem o que editar.
+    if (!publicado && !el("abaEditar").hidden) el("abasAnuncio").querySelector('[data-aba="historico"]').click();
   }
 
   // SKU, título e estoque sempre; o resto conforme a escolha guardada neste computador.
@@ -58,19 +63,18 @@
     const campos = window.mlCamposAnuncio;
     const { escapar, marcas } = window.mlAnuncios;
     const escolha = campos.ler();
-    el("skuAnuncio").textContent = peca.sku || "Sem SKU";
+    el("skuAnuncio").textContent = [anuncio.item_id || "Sem confirmação", peca.sku || "Sem SKU"].join(" · ");
     el("tituloAnuncio").textContent = campos.titulo(anuncio, peca);
     el("fotoAnuncio").hidden = !escolha.includes("foto");
     el("fotoAnuncio").innerHTML = campos.foto(peca);
-    const item = (nome, valor) => `<div><dt>${nome}</dt><dd>${valor}</dd></div>`;
+    const item = (nome, valor) => `<span><span class="faixa__rotulo">${nome}</span> <strong>${valor}</strong></span>`;
     const marcado = marcas(anuncio);
     el("dadosAnuncio").innerHTML = [
       item("Estoque", `${saldo} un.`),
-      ...campos.CAMPOS.filter(campo => campo.id !== "foto" && escolha.includes(campo.id)).map(campo => item(campo.coluna || campo.nome,
-        campo.id === "situacao"
-          ? `<span class="pill pill--${situacao.pilula}">${escapar(situacao.texto)}</span> ${marcado}`
-          : escapar(campos.texto(campo.id, anuncio, peca)))),
-      !escolha.includes("situacao") && marcado ? item("Avisos", marcado) : ""
+      ...campos.CAMPOS.filter(campo => campo.id !== "foto" && escolha.includes(campo.id)).map(campo => (campo.id === "situacao"
+        ? `<span><span class="pill pill--${situacao.pilula}">${escapar(situacao.texto)}</span> ${marcado}</span>`
+        : item(campo.coluna || campo.nome, escapar(campos.texto(campo.id, anuncio, peca))))),
+      !escolha.includes("situacao") && marcado ? `<span>${marcado}</span>` : ""
     ].join("");
   }
 
@@ -174,11 +178,9 @@
     const botao = evento.target.closest("[data-aba]");
     if (!botao) return;
     el("abasAnuncio").querySelectorAll("[data-aba]").forEach(item => item.setAttribute("aria-pressed", String(item === botao)));
-    el("abaResumo").hidden = botao.dataset.aba !== "resumo";
     el("abaEditar").hidden = botao.dataset.aba !== "editar";
     el("abaHistorico").hidden = botao.dataset.aba !== "historico";
     el("abaVeiculos").hidden = botao.dataset.aba !== "veiculos";
-    el("botaoCampos").hidden = botao.dataset.aba !== "resumo";
     if (botao.dataset.aba === "editar") {
       if (lido) window.mlEditarAnuncio.abrir();
       else atualizar({ forcar: true });
@@ -208,7 +210,7 @@
     return Object.keys(mudancas).length ? mudancas : null;
   }
 
-  const conferirEdicao = () => { el("botaoSalvarEdicao").disabled = !alteracoes(); };
+  const conferirEdicao = () => { el("botaoSalvarEdicao").disabled = !lido || !(alteracoes() || window.mlEditarAnuncio.cartaoDeVenda()); };
 
   // Lê o anúncio no Mercado Livre sem alterar nada; os campos só são preenchidos com o que está lá agora.
   function atualizar({ recado = false, forcar = false } = {}) {
@@ -239,7 +241,7 @@
     return leitura;
   }
 
-  // Uma parte do anúncio salva sozinha (título, fotos, características, venda e envio).
+  // Uma parte do anúncio salva sozinha (fotos, características e envio).
   async function salvarParte(parte, mudancas, conferido) {
     avisar("Enviando ao Mercado Livre…");
     try {
@@ -257,14 +259,17 @@
     }
   }
 
+  // Um botão só para título, preço, tipo, garantia e descrição.
   async function salvarEdicao() {
     const mudancas = alteracoes();
-    if (!mudancas) return;
+    const venda = window.mlEditarAnuncio.cartaoDeVenda();
+    if (!lido || (!mudancas && !venda)) return;
     const resumo = [
       "Salvar no Mercado Livre?",
-      mudancas.preco ? `Preço: ${window.moedaUtils.formatarMoedaBR(lido.preco)} → ${window.moedaUtils.formatarMoedaBR(mudancas.preco)}` : "",
-      mudancas.preco ? window.mlAnuncios.avisoDeAutomacao(anuncio) : "",
-      mudancas.descricao ? "Descrição: o texto atual será substituído." : ""
+      ...(venda?.linhas || []),
+      mudancas?.preco ? `Preço: ${window.moedaUtils.formatarMoedaBR(lido.preco)} → ${window.moedaUtils.formatarMoedaBR(mudancas.preco)}` : "",
+      mudancas?.preco ? window.mlAnuncios.avisoDeAutomacao(anuncio) : "",
+      mudancas?.descricao ? "Descrição: o texto atual será substituído." : ""
     ].filter(Boolean).join("\n");
     if (!window.confirm(resumo)) return;
 
@@ -272,7 +277,7 @@
     el("botaoSalvarEdicao").disabled = true;
     avisar("Enviando ao Mercado Livre…");
     try {
-      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "editar", ...mudancas, conferido: lido });
+      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "editar", ...mudancas, ...venda?.mudancas, conferido: { ...lido, ...venda?.conferido } });
       anuncio.situacao = resposta.situacao;
       let aviso = comHistorico(resposta, resposta.aviso || "Anúncio atualizado.");
       let deuCerto = resposta.ok !== false && !resposta.historicoFalhou;
@@ -287,7 +292,7 @@
         }
       }
       // Se algo falhou, o que a pessoa digitou continua na tela; "Ler de novo" traz o atual.
-      if (resposta.ok !== false) preencherEdicao(resposta, ["preco"]);
+      if (resposta.ok !== false) preencherEdicao(resposta, ["preco", "titulo", "venda"]);
       else lido = null;
       mostrar();
       avisar(aviso, deuCerto ? "success" : "");
@@ -337,12 +342,12 @@
         el("semAnuncio").hidden = false;
         return;
       }
-      el("tituloPagina").textContent = anuncio.item_id ? `Anúncio ${anuncio.item_id}` : "Anúncio sem confirmação";
       el("linkPeca").href = `detalhes-produto.html?pecaId=${encodeURIComponent(peca.id)}`;
       el("linkEntrada").href = `detalhes-produto.html?pecaId=${encodeURIComponent(peca.id)}#nova-entrada`;
       window.mlVeiculos.definir(peca.mlFicha || {});
       window.mlEnvioVeiculos.definir(peca.mlFicha || {});
       contarVeiculos();
+      el("cabecalhoSimples").hidden = true;
       el("conteudoAnuncio").hidden = false;
       mostrar();
       window.mlPedidos?.mostrar(peca.id, depoisDoPedido);
@@ -370,10 +375,8 @@
   window.mlCamposAnuncio.ligarEscolha(el("botaoCampos"), el("escolhaCampos"), () => { if (anuncio) mostrar(); });
   el("abasAnuncio").addEventListener("click", trocarAba);
   el("botaoMarcarVisto").addEventListener("click", marcarVisto);
-  el("precoAnuncio").addEventListener("input", conferirEdicao);
-  el("textoDescricao").addEventListener("input", conferirEdicao);
   el("botaoLerEdicao").addEventListener("click", () => atualizar({ forcar: true }));
-  window.mlEditarAnuncio.iniciar({ obterPeca: () => peca, salvar: salvarParte, avisar });
+  window.mlEditarAnuncio.iniciar({ obterPeca: () => peca, salvar: salvarParte, avisar, conferirCartao: conferirEdicao });
   el("botaoSalvarEdicao").addEventListener("click", salvarEdicao);
   Object.entries(BOTOES).forEach(([id, acao]) => el(id).addEventListener("click", () => agir(acao)));
   document.addEventListener("auth:sessao-ok", carregar);

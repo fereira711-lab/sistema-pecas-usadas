@@ -1,0 +1,108 @@
+/* Prévia da página do anúncio compacta. Só tokens do base.css. */
+.page .faixa {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.faixa__foto { width: var(--space-10); height: var(--space-10); flex: none; }
+.faixa__foto img { width: 100%; height: 100%; object-fit: cover; }
+.faixa__texto { flex: 1; min-width: 0; }
+.faixa__titulo { margin: 0; font-size: var(--fs-card-title); }
+.faixa__dados, .faixa__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
+.faixa__dados { margin-top: var(--space-1); color: var(--text-muted); }
+
+.edicao {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.page .bloco { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: var(--space-4); }
+.bloco__topo { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.bloco__topo .card__title { margin: 0; }
+.bloco__topo .field__hint { margin-left: var(--space-2); font-weight: 400; }
+
+.campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-10) * 3), 1fr)); gap: var(--space-3); }
+.campos__inteiro { grid-column: 1 / -1; }
+.page .campos .field { margin: 0; min-width: 0; }
+.campos .input, .campos .select { width: 100%; }
+.bloco summary { cursor: pointer; color: var(--link); }
+.bloco details .campos, .guardadas .fotos { margin-top: var(--space-3); }
+
+.fotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-10) * 2.4), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fotos--pequenas { grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-8) * 2), 1fr)); }
+
+.foto {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: var(--space-hair) solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.foto img { width: 100%; height: 100%; object-fit: cover; }
+.foto:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.foto--arrastando { cursor: grabbing; border-color: var(--accent); box-shadow: var(--shadow-menu); opacity: 0.7; }
+
+.foto__ordem {
+  position: absolute;
+  left: var(--space-1);
+  bottom: var(--space-1);
+  padding: 0 var(--space-1-5);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  font-size: var(--fs-small);
+}
+
+.foto__ordem--capa { background: var(--accent); font-weight: 600; }
+
+.foto__tirar {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  width: var(--space-6);
+  height: var(--space-6);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--danger);
+  font: inherit;
+  cursor: pointer;
+}
+
+.foto--nova {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-style: dashed;
+  border-color: var(--border-strong);
+  font: inherit;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+@media (max-width: 1100px) {
+  .edicao { grid-template-columns: minmax(0, 1fr); }
+}

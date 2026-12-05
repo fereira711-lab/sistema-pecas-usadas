@@ -1,8 +1,8 @@
-// Aba Editar do anúncio: título, fotos, características, venda e envio. Cada parte guarda a leitura
+// Edição do anúncio: título, fotos, características, venda e envio. Cada parte guarda a leitura
 // que preencheu seus campos, envia só o que mudou e pede confirmação. Quem confere e envia é o servidor.
 (function () {
   const el = id => document.getElementById(id);
-  const PARTES = ["titulo", "fotos", "caracteristicas", "venda"];
+  const PARTES = ["titulo", "fotos", "caracteristicas", "venda", "envio"];
   const TODAS = ["preco", ...PARTES];
   const CONDICOES = { novo: "2230284", usado: "2230581", recondicionado: "2230582" };
   let contexto = null;
@@ -13,6 +13,9 @@
   const categorias = new Map();
   let detalhes = null;
   let ultima = null;
+  // Posição da foto sendo arrastada; null = nenhuma.
+  let arrastando = null;
+  let salvandoFotos = false;
 
   const escapar = valor => window.mlAnuncios.escapar(valor);
   const fator = campo => (campo.dataset.medida === "peso" ? 1000 : 1);
@@ -28,6 +31,11 @@
     el("avisoTitulo").textContent = travado
       ? "O Mercado Livre trava o título depois da primeira venda."
       : "Nesta fase o título precisa conter a palavra teste.";
+    contarTitulo();
+  }
+
+  function contarTitulo() {
+    el("contagemTitulo").textContent = `${el("tituloEdicao").value.length}/60`;
   }
 
   const tituloNovo = () => {
@@ -36,23 +44,22 @@
   };
 
   /* ---------- Fotos ---------- */
-  function desenharFotos() {
+  function desenharFotos(foco) {
     fotos = fotos.filter(Boolean);
-    const item = (foto, indice) => `<div class="field">
-        <span class="thumb"><img src="${escapar(foto.url || foto.source)}" alt="Foto ${indice + 1}"></span>
-        <span class="field__hint">${indice ? `Foto ${indice + 1}` : "Capa"}${foto.source ? " · nova" : ""}</span>
-        ${indice ? `<button type="button" class="btn btn--secondary btn--compact" data-capa="${indice}">Usar como capa</button>` : ""}
-        <button type="button" class="btn btn--secondary btn--compact" data-tirar="${indice}">Tirar</button>
-      </div>`;
-    el("fotosDoAnuncio").innerHTML = fotos.map(item).join("");
+    const item = (foto, indice) => `<li class="foto${indice === arrastando ? " foto--arrastando" : ""}" tabindex="0" data-indice="${indice}" aria-label="Foto ${indice + 1}. Setas mudam a ordem.">
+        <img src="${escapar(foto.url || foto.source)}" alt="" draggable="false">
+        <span class="foto__ordem${indice ? "" : " foto__ordem--capa"}">${indice ? indice + 1 : "Capa"}${foto.source ? " · nova" : ""}</span>
+        <button type="button" class="foto__tirar" data-tirar="${indice}" aria-label="Tirar foto ${indice + 1}">×</button>
+      </li>`;
+    const nova = `<li><button type="button" class="foto foto--nova" data-nova${salvandoFotos ? " disabled" : ""}><strong>+</strong><span>Adicionar</span></button></li>`;
+    el("fotosDoAnuncio").innerHTML = fotos.map(item).join("") + (lidas.fotos ? nova : "");
     const peca = contexto.obterPeca();
     const soltas = fotosDaPeca(peca).filter(url => !fotos.some(foto => foto.source === url));
     el("blocoFotosDaPeca").hidden = !soltas.length;
-    el("fotosDaPeca").innerHTML = soltas.map(url => `<div class="field">
-        <span class="thumb"><img src="${escapar(url)}" alt="Foto da peça"></span>
-        <button type="button" class="btn btn--secondary btn--compact" data-incluir="${escapar(url)}">Incluir no anúncio</button>
-      </div>`).join("");
+    el("resumoFotosDaPeca").textContent = `Fotos da peça fora do anúncio (${soltas.length})`;
+    el("fotosDaPeca").innerHTML = soltas.map(url => `<li><button type="button" class="foto" data-incluir="${escapar(url)}" aria-label="Incluir no anúncio" title="Incluir no anúncio"><img src="${escapar(url)}" alt=""></button></li>`).join("");
     el("botaoSalvarFotos").disabled = !fotosNovas();
+    if (foco !== undefined) el("fotosDoAnuncio").children[foco]?.focus();
   }
 
   function fotosNovas() {
@@ -63,14 +70,60 @@
   }
 
   function mexerNasFotos(evento) {
-    const botao = evento.target.closest("[data-capa], [data-tirar], [data-incluir]");
+    if (evento.target.closest("[data-nova]")) {
+      el("arquivoNovaFoto").click();
+      return;
+    }
+    const botao = evento.target.closest("[data-tirar], [data-incluir]");
     if (!botao) return;
-    const { capa, tirar, incluir } = botao.dataset;
+    const { tirar, incluir } = botao.dataset;
     if (incluir) fotos = [...fotos, { source: incluir }];
-    else if (tirar !== undefined) fotos = fotos.filter((_, indice) => indice !== Number(tirar));
-    else fotos = [fotos[Number(capa)], ...fotos.filter((_, indice) => indice !== Number(capa))];
+    else fotos = fotos.filter((_, indice) => indice !== Number(tirar));
     if (!fotos.length) contexto.avisar("O anúncio precisa de ao menos uma foto.");
     desenharFotos();
+    conferir();
+  }
+
+  function mover(de, para) {
+    if (para < 0 || para >= fotos.length || de === para) return false;
+    fotos.splice(para, 0, ...fotos.splice(de, 1));
+    return true;
+  }
+
+  // Arrastar com mouse ou dedo; no teclado, as setas.
+  function ligarArraste() {
+    const caixa = el("fotosDoAnuncio");
+    caixa.addEventListener("pointerdown", evento => {
+      const foto = evento.target.closest("[data-indice]");
+      if (!foto || evento.button > 0 || evento.target.closest("[data-tirar]")) return;
+      evento.preventDefault();
+      arrastando = Number(foto.dataset.indice);
+      foto.classList.add("foto--arrastando");
+    });
+    document.addEventListener("pointermove", evento => {
+      if (arrastando === null) return;
+      const alvo = document.elementFromPoint(evento.clientX, evento.clientY)?.closest("#fotosDoAnuncio [data-indice]");
+      if (!alvo) return;
+      const para = Number(alvo.dataset.indice);
+      if (!mover(arrastando, para)) return;
+      arrastando = para;
+      desenharFotos();
+    });
+    const soltar = () => {
+      if (arrastando === null) return;
+      arrastando = null;
+      desenharFotos();
+    };
+    document.addEventListener("pointerup", soltar);
+    document.addEventListener("pointercancel", soltar);
+    caixa.addEventListener("keydown", evento => {
+      const foto = evento.target.closest("[data-indice]");
+      const passo = { ArrowLeft: -1, ArrowRight: 1 }[evento.key];
+      if (!foto || !passo) return;
+      evento.preventDefault();
+      const de = Number(foto.dataset.indice);
+      if (mover(de, de + passo)) desenharFotos(de + passo);
+    });
   }
 
   // Foto nova é salva primeiro na peça; ao anúncio ela só vai no botão de enviar.
@@ -82,7 +135,8 @@
       return;
     }
     const peca = contexto.obterPeca();
-    el("botaoNovaFoto").disabled = true;
+    salvandoFotos = true;
+    desenharFotos();
     try {
       for (const [indice, arquivo] of arquivos.entries()) {
         contexto.avisar(`Salvando foto ${indice + 1} de ${arquivos.length} na peça…`);
@@ -97,7 +151,7 @@
       console.error("Erro ao salvar a foto:", erro);
       contexto.avisar("Não foi possível salvar todas as fotos.");
     } finally {
-      el("botaoNovaFoto").disabled = false;
+      salvandoFotos = false;
       el("arquivoNovaFoto").value = "";
       desenharFotos();
     }
@@ -131,7 +185,7 @@
       const opcao = [...campo.options].find(item => item.value.toLowerCase() === texto.toLowerCase());
       if (!opcao) campo.add(new Option(texto, texto));
       campo.value = opcao ? opcao.value : texto;
-    } else campo.value = texto;
+    } else window.mlCamposCategoria.escrever(campo, texto);
     // O que a tela consegue mostrar é a base da comparação: nada é enviado sem a pessoa mexer.
     campo.dataset.base = valorNaTela(campo);
   }
@@ -139,12 +193,16 @@
   function preencherCaracteristicas(campos) {
     const exigidos = detalhes.obrigatorios.filter(item => !/^SELLER_PACKAGE_/.test(item.id));
     const extras = detalhes.opcionais.filter(item => !/^SELLER_PACKAGE_/.test(item.id));
-    const { montarCampo } = window.mlCamposCategoria;
+    const { montarCampo, pedido } = window.mlCamposCategoria;
+    // À vista: os obrigatórios e os que o Mercado Livre pode cobrar. O resto fica recolhido.
+    const pedidos = extras.filter(pedido);
+    const demais = extras.filter(item => !pedido(item));
     el("categoriaEdicao").textContent = `Categoria: ${detalhes.categoria.caminho.join(" › ")} (o Mercado Livre não deixa trocar)`;
-    el("obrigatoriosEdicao").innerHTML = exigidos.map((item, indice) => montarCampo(item, `edicao${indice}`, true)).join("");
-    el("opcionaisEdicao").innerHTML = extras.map((item, indice) => montarCampo(item, `edicao${exigidos.length + indice}`, false)).join("");
-    el("blocoOpcionaisEdicao").hidden = !extras.length;
-    el("resumoOpcionaisEdicao").textContent = `Mais características (${extras.length}, opcionais)`;
+    el("obrigatoriosEdicao").innerHTML = exigidos.map((item, indice) => montarCampo(item, `edicao${indice}`, true)).join("")
+      + pedidos.map((item, indice) => montarCampo(item, `edicaoPedido${indice}`, false)).join("");
+    el("opcionaisEdicao").innerHTML = demais.map((item, indice) => montarCampo(item, `edicaoOutro${indice}`, false)).join("");
+    el("blocoOpcionaisEdicao").hidden = !demais.length;
+    el("resumoOpcionaisEdicao").textContent = `Mais características (${demais.length}, opcionais)`;
     entradas().forEach(campo => escreverValor(campo, campos.atributos[campo.dataset.atributo] ?? ""));
 
     const peca = contexto.obterPeca();
@@ -190,6 +248,10 @@
     el("prazoEdicao").value = campos.garantia.prazo;
     if (campos.garantia.unidade) el("unidadeEdicao").value = campos.garantia.unidade;
     mostrarPrazo();
+    el("garantiaEdicao").dataset.base = JSON.stringify(garantiaNaTela());
+  }
+
+  function preencherEnvio(campos) {
     el("retiradaEdicao").value = campos.retirada;
     const peca = contexto.obterPeca();
     camposMedida().forEach(campo => {
@@ -197,38 +259,62 @@
       campo.value = valor ? valor / fator(campo) : "";
     });
     el("enviarEmbalagem").checked = false;
-    el("botaoSalvarVenda").dataset.garantia = JSON.stringify(garantiaNaTela());
   }
 
   function vendaNova() {
     if (!lidas.venda) return null;
     const venda = {};
     if (el("tipoEdicao").value && el("tipoEdicao").value !== lidas.venda.tipo) venda.tipo = el("tipoEdicao").value;
-    if (el("garantiaEdicao").value && JSON.stringify(garantiaNaTela()) !== el("botaoSalvarVenda").dataset.garantia) venda.garantia = garantiaNaTela();
-    if (el("retiradaEdicao").value && el("retiradaEdicao").value !== lidas.venda.retirada) venda.retirada = el("retiradaEdicao").value;
-    if (el("enviarEmbalagem").checked) venda.embalagem = true;
+    if (el("garantiaEdicao").value && JSON.stringify(garantiaNaTela()) !== el("garantiaEdicao").dataset.base) venda.garantia = garantiaNaTela();
     return Object.keys(venda).length ? venda : null;
+  }
+
+  function envioNovo() {
+    if (!lidas.envio) return null;
+    const envio = {};
+    if (el("retiradaEdicao").value && el("retiradaEdicao").value !== lidas.envio.retirada) envio.retirada = el("retiradaEdicao").value;
+    if (el("enviarEmbalagem").checked) envio.embalagem = true;
+    return Object.keys(envio).length ? envio : null;
+  }
+
+  // Título, tipo e garantia vão junto com preço e descrição, num só botão (anuncio.js).
+  function cartaoDeVenda() {
+    const titulo = tituloNovo();
+    const venda = vendaNova();
+    if (!titulo && !venda) return null;
+    return {
+      mudancas: { ...(titulo ? { titulo } : {}), ...(venda ? { venda } : {}) },
+      conferido: { ...(titulo ? { titulo: lidas.titulo.titulo } : {}), ...(venda ? { tipo: lidas.venda.tipo, garantia: lidas.venda.garantia.texto } : {}) },
+      linhas: [
+        titulo ? `Título: "${lidas.titulo.titulo}" → "${titulo}"` : "",
+        venda?.tipo ? `Tipo: ${window.mlAnuncios.nomeDoTipo(lidas.venda.tipo)} → ${el("tipoEdicao").selectedOptions[0].textContent} (a troca é limitada pelo Mercado Livre)` : "",
+        venda?.garantia ? `Garantia: ${el("garantiaEdicao").selectedOptions[0].textContent}${el("campoPrazoEdicao").hidden ? "" : `, ${venda.garantia.prazo} ${venda.garantia.unidade}`}` : ""
+      ].filter(Boolean)
+    };
   }
 
   /* ---------- Comum ---------- */
   function conferir() {
-    el("botaoSalvarTitulo").disabled = !tituloNovo();
+    contarTitulo();
     el("botaoSalvarFotos").disabled = !fotosNovas();
     el("botaoSalvarCaracteristicas").disabled = !caracteristicasNovas();
-    el("botaoSalvarVenda").disabled = !vendaNova();
+    el("botaoSalvarVenda").disabled = !envioNovo();
+    contexto.conferirCartao();
   }
 
   const pendente = {
     titulo: () => tituloNovo() !== null,
     fotos: () => fotosNovas() !== null,
     caracteristicas: () => caracteristicasNovas() !== null,
-    venda: () => vendaNova() !== null
+    venda: () => vendaNova() !== null,
+    envio: () => envioNovo() !== null
   };
 
   function preencherParte(parte, campos) {
     if (parte === "titulo") preencherTitulo(campos);
     if (parte === "caracteristicas") preencherCaracteristicas(campos);
     if (parte === "venda") preencherVenda(campos);
+    if (parte === "envio") preencherEnvio(campos);
     lidas[parte] = campos;
     if (parte === "fotos") {
       fotos = campos.fotos.map(foto => ({ ...foto }));
@@ -252,9 +338,10 @@
     if (!campos) return;
     ultima = resposta;
     const escolhidas = PARTES.filter(parte => forcar.includes(parte) || !lidas[parte] || !pendente[parte]());
-    escolhidas.filter(parte => parte === "titulo" || parte === "fotos").forEach(parte => preencherParte(parte, campos));
+    const semCategoria = ["titulo", "fotos", "envio"];
+    escolhidas.filter(parte => semCategoria.includes(parte)).forEach(parte => preencherParte(parte, campos));
     conferir();
-    // A categoria só é consultada quando a aba Editar está aberta.
+    // A categoria só é consultada quando a aba Anúncio está aberta.
     if (el("abaEditar").hidden || !campos.categoriaId) return;
     try {
       detalhes = await lerCategoria(campos.categoriaId);
@@ -273,12 +360,6 @@
     } finally {
       conferir();
     }
-  }
-
-  function salvarTitulo() {
-    const titulo = tituloNovo();
-    if (!titulo || !confirmar([`Título: "${lidas.titulo.titulo}" → "${titulo}"`])) return null;
-    return ocupar(el("botaoSalvarTitulo"), () => contexto.salvar("titulo", { titulo }, { titulo: lidas.titulo.titulo }));
   }
 
   function salvarFotos() {
@@ -311,23 +392,21 @@
     });
   }
 
-  function salvarVenda() {
-    const venda = vendaNova();
-    if (!venda) return null;
-    if (venda.embalagem && camposMedida().some(campo => !campo.value || !campo.checkValidity())) {
+  function salvarEnvio() {
+    const envio = envioNovo();
+    if (!envio) return null;
+    if (envio.embalagem && camposMedida().some(campo => !campo.value || !campo.checkValidity())) {
       contexto.avisar("Complete as medidas (cm inteiros, até 200) e o peso (até 70 kg) da embalagem.");
       return null;
     }
     const linhas = [
-      venda.tipo ? `Tipo: ${window.mlAnuncios.nomeDoTipo(lidas.venda.tipo)} → ${el("tipoEdicao").selectedOptions[0].textContent} (a troca é limitada pelo Mercado Livre)` : "",
-      venda.garantia ? `Garantia: ${el("garantiaEdicao").selectedOptions[0].textContent}${el("campoPrazoEdicao").hidden ? "" : `, ${venda.garantia.prazo} ${venda.garantia.unidade}`}` : "",
-      venda.retirada ? `Retirar pessoalmente: ${el("retiradaEdicao").selectedOptions[0].textContent}` : "",
-      venda.embalagem ? `Embalagem: ${camposMedida().map(campo => campo.value).join(" × ").replace(/ × ([^×]*)$/, " cm · $1 kg")}` : ""
+      envio.retirada ? `Retirar pessoalmente: ${el("retiradaEdicao").selectedOptions[0].textContent}` : "",
+      envio.embalagem ? `Embalagem: ${camposMedida().map(campo => campo.value).join(" × ").replace(/ × ([^×]*)$/, " cm · $1 kg")}` : ""
     ].filter(Boolean);
     if (!confirmar(linhas)) return null;
     return ocupar(el("botaoSalvarVenda"), async () => {
       const peca = contexto.obterPeca();
-      if (venda.embalagem) {
+      if (envio.embalagem) {
         try {
           await window.supabaseService.definirEmbalagemPeca(peca.id, embalagemNaTela());
           peca.embalagem = embalagemNaTela();
@@ -337,8 +416,7 @@
           return;
         }
       }
-      const lida = lidas.venda;
-      await contexto.salvar("venda", { venda }, { tipo: lida.tipo, garantia: lida.garantia.texto, retirada: lida.retirada });
+      await contexto.salvar("envio", { venda: envio }, { retirada: lidas.envio.retirada });
     });
   }
 
@@ -346,7 +424,7 @@
     contexto = dados;
     el("fotosDoAnuncio").addEventListener("click", mexerNasFotos);
     el("fotosDaPeca").addEventListener("click", mexerNasFotos);
-    el("botaoNovaFoto").addEventListener("click", () => el("arquivoNovaFoto").click());
+    ligarArraste();
     el("arquivoNovaFoto").addEventListener("change", enviarArquivos);
     el("abaEditar").addEventListener("input", conferir);
     el("abaEditar").addEventListener("change", evento => {
@@ -355,14 +433,13 @@
       if (evento.target.id === "garantiaEdicao") mostrarPrazo();
       conferir();
     });
-    el("botaoSalvarTitulo").addEventListener("click", salvarTitulo);
     el("botaoSalvarFotos").addEventListener("click", salvarFotos);
     el("botaoSalvarCaracteristicas").addEventListener("click", salvarCaracteristicas);
-    el("botaoSalvarVenda").addEventListener("click", salvarVenda);
+    el("botaoSalvarVenda").addEventListener("click", salvarEnvio);
   }
 
   // Ao abrir a aba, completa as partes que dependem da categoria.
   const abrir = () => (ultima ? preencher(ultima) : null);
 
-  window.mlEditarAnuncio = { iniciar, preencher, abrir, TODAS };
+  window.mlEditarAnuncio = { iniciar, preencher, abrir, cartaoDeVenda, TODAS };
 })();

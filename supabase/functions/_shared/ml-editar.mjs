@@ -21,8 +21,13 @@ const MUDOU = parte => erro(`${parte} no Mercado Livre mudou. Atualize antes de 
 // Valor de uma característica como a tela trabalha: "-1" = não se aplica; "" = sem valor.
 function valorDoAtributo(item) {
   if (!item) return "";
-  return String(item.value_id ?? "") === "-1" ? "-1" : texto(item.value_name);
+  if (String(item.value_id ?? "") === "-1") return "-1";
+  const varios = lista(item.values).map(valor => texto(valor?.name)).filter(Boolean);
+  return varios.length > 1 ? varios.join(", ") : texto(item.value_name);
 }
+
+// Vários valores vão num texto separado por vírgula; a ordem de volta não importa.
+const conjunto = valor => texto(valor).toLowerCase().split(",").map(parte => parte.trim()).filter(Boolean).sort().join("|");
 
 const atributoDoItem = (item, id) => lista(item.attributes).find(linha => linha?.id === id);
 
@@ -60,7 +65,7 @@ export function retratoDosCampos(item) {
   const campos = lerCampos(item);
   const condicao = texto(atributoDoItem(item, "ITEM_CONDITION")?.value_name);
   const caracteristicas = lista(item.attributes).filter(linha => texto(linha?.id))
-    .map(linha => [linha.id, texto(linha.name) || linha.id, valorDoAtributo(linha) === "-1" ? "Não se aplica" : texto(linha.value_name)])
+    .map(linha => [linha.id, texto(linha.name) || linha.id, valorDoAtributo(linha) === "-1" ? "Não se aplica" : valorDoAtributo(linha)])
     .sort((a, b) => a[0].localeCompare(b[0]));
   return {
     ...(campos.tipo ? { tipo: campos.tipo } : {}),
@@ -177,6 +182,7 @@ export async function montarPassos({ secoes, item, conferido = {}, caminho, ler,
       passo({ attributes: envio }, lido => envio.every(pedido => {
         const depois = atributoDoItem(lido, pedido.id);
         if (pedido.value_id) return String(depois?.value_id ?? "") === pedido.value_id;
+        if (pedido.value_name && conhecidos.some(campo => campo.id === pedido.id && campo.multiplo)) return conjunto(valorDoAtributo(depois)) === conjunto(pedido.value_name);
         if (pedido.value_name) return igual(depois?.value_name, pedido.value_name);
         return !valorDoAtributo(depois);
       }), "Características alteradas.");

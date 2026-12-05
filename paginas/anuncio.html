@@ -9,21 +9,15 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/base.css?v=16">
   <link rel="stylesheet" href="../css/ml-veiculos.css?v=2">
-  <link rel="stylesheet" href="../css/ml-anuncios.css?v=5">
+  <link rel="stylesheet" href="../css/ml-anuncios.css?v=6">
 </head>
 <body data-auth="protected" class="auth-checking ui-v2">
   <main class="page">
-    <header class="page-head">
+    <header class="page-head" id="cabecalhoSimples">
       <div class="page-head__text">
         <a class="page-head__back" href="anuncios.html"><i class="ri-arrow-left-s-line" aria-hidden="true"></i>Anúncios</a>
-        <h1 class="page-head__title" id="tituloPagina">Anúncio</h1>
+        <h1 class="page-head__title">Anúncio</h1>
         <p class="page-head__subtitle" id="resumoPeca">Carregando…</p>
-      </div>
-      <div class="page-head__actions">
-        <button type="button" id="botaoSituacao" class="btn btn--secondary" hidden>Atualizar situação</button>
-        <button type="button" id="botaoIgualar" class="btn btn--secondary" hidden>Igualar ao estoque</button>
-        <button type="button" id="botaoPausar" class="btn btn--secondary" hidden>Pausar anúncio</button>
-        <button type="button" id="botaoReativar" class="btn btn--primary" hidden>Reativar anúncio</button>
       </div>
     </header>
 
@@ -37,107 +31,74 @@
     </section>
 
     <div id="conteudoAnuncio" hidden>
+      <a class="page-head__back" href="anuncios.html"><i class="ri-arrow-left-s-line" aria-hidden="true"></i>Anúncios</a>
+
+      <section class="card faixa" aria-label="Resumo do anúncio">
+        <span class="thumb faixa__foto" id="fotoAnuncio"></span>
+        <div class="faixa__texto">
+          <h1 class="faixa__titulo" id="tituloAnuncio"></h1>
+          <p class="faixa__dados"><span class="mono" id="skuAnuncio"></span> <span class="faixa__dados" id="dadosAnuncio"></span></p>
+        </div>
+        <p class="faixa__acoes">
+          <button type="button" id="botaoSituacao" class="btn btn--secondary btn--compact" hidden>Atualizar situação</button>
+          <button type="button" id="botaoIgualar" class="btn btn--secondary btn--compact" hidden>Igualar ao estoque</button>
+          <button type="button" id="botaoPausar" class="btn btn--secondary btn--compact" hidden>Pausar anúncio</button>
+          <button type="button" id="botaoReativar" class="btn btn--primary btn--compact" hidden>Reativar anúncio</button>
+          <button type="button" id="botaoDescricao" class="btn btn--primary btn--compact" hidden>Enviar descrição</button>
+          <a class="btn btn--quiet btn--compact" id="linkMercadoLivre" target="_blank" rel="noopener" hidden>Ver no Mercado Livre</a>
+          <a class="btn btn--quiet btn--compact" id="linkPeca" href="produtos.html">Ver peça</a>
+          <a class="btn btn--quiet btn--compact" id="linkEntrada" href="produtos.html">Nova entrada de estoque</a>
+          <button type="button" id="botaoLerEdicao" class="btn btn--quiet btn--compact">Ler de novo</button>
+        </p>
+      </section>
+      <p class="faixa__nota" id="situacaoAnuncio" hidden></p>
+      <p class="faixa__nota" id="avisoAutomacao" hidden></p>
+
       <p class="abas-anuncio">
         <span class="segmented" role="group" aria-label="Partes do anúncio" id="abasAnuncio">
-          <button type="button" class="segmented__item" data-aba="resumo" aria-pressed="true">Resumo</button>
-          <button type="button" class="segmented__item" data-aba="editar" aria-pressed="false">Editar</button>
-          <button type="button" class="segmented__item" data-aba="historico" aria-pressed="false">Histórico <span class="segmented__count" id="contagemNovidades" hidden>0</span></button>
+          <button type="button" class="segmented__item" data-aba="editar" aria-pressed="true">Anúncio</button>
           <button type="button" class="segmented__item" data-aba="veiculos" aria-pressed="false">Veículos compatíveis <span class="segmented__count" id="contagemVeiculos">0</span></button>
+          <button type="button" class="segmented__item" data-aba="historico" aria-pressed="false">Histórico <span class="segmented__count" id="contagemNovidades" hidden>0</span></button>
         </span>
-        <button type="button" class="btn btn--quiet" id="botaoCampos" aria-expanded="false">Escolher o que mostrar</button>
+        <button type="button" class="btn btn--quiet btn--compact" id="botaoCampos" aria-expanded="false">Escolher o que mostrar</button>
       </p>
 
-      <div id="abaResumo">
-        <section class="card escolha-cartao" id="escolhaCampos" aria-label="Campos mostrados" hidden></section>
-        <section class="card resumo-anuncio" aria-label="Resumo do anúncio">
-          <span class="thumb foto-anuncio" id="fotoAnuncio"></span>
-          <div class="resumo-anuncio__corpo">
-            <p class="mono" id="skuAnuncio"></p>
-            <h2 class="card__title" id="tituloAnuncio"></h2>
-            <dl class="dados-anuncio" id="dadosAnuncio"></dl>
-            <p id="situacaoAnuncio"></p>
-            <p id="avisoAutomacao" hidden></p>
-            <p class="acoes-anuncio">
-              <button type="button" id="botaoDescricao" class="btn btn--primary" hidden>Enviar descrição</button>
-              <a class="btn btn--secondary" id="linkMercadoLivre" target="_blank" rel="noopener" hidden>Ver no Mercado Livre</a>
-              <a class="btn btn--secondary" id="linkPeca" href="produtos.html">Ver peça</a>
-              <a class="btn btn--secondary" id="linkEntrada" href="produtos.html">Nova entrada de estoque</a>
-            </p>
-          </div>
-        </section>
-      </div>
+      <section class="card escolha-cartao" id="escolhaCampos" aria-label="Campos mostrados" hidden></section>
 
-      <div id="abaEditar" hidden>
-      <p class="acoes-anuncio parte-edicao"><span class="field__hint">Cada parte salva sozinha, com confirmação.</span> <button type="button" id="botaoLerEdicao" class="btn btn--secondary">Ler de novo</button></p>
-
-      <section class="card parte-edicao" aria-labelledby="tituloParteTitulo">
-        <h2 class="card__title" id="tituloParteTitulo">Título</h2>
-        <div class="field">
-          <input id="tituloEdicao" class="input" type="text" maxlength="60" autocomplete="off" aria-labelledby="tituloParteTitulo">
-          <span class="field__hint" id="avisoTitulo"></span>
+      <div id="abaEditar" class="edicao">
+      <section class="card bloco" aria-labelledby="tituloParteFotos">
+        <div class="bloco__topo">
+          <h2 class="card__title" id="tituloParteFotos">Fotos <span class="field__hint">arraste para mudar a ordem; a primeira é a capa</span></h2>
+          <button type="button" id="botaoSalvarFotos" class="btn btn--primary btn--compact" disabled>Salvar fotos</button>
         </div>
-        <p class="acoes-anuncio"><button type="button" id="botaoSalvarTitulo" class="btn btn--primary" disabled>Salvar título</button></p>
-      </section>
-
-      <section class="card parte-edicao" aria-labelledby="tituloEditar">
-        <h2 class="card__title" id="tituloEditar">Preço e descrição</h2>
-        <div class="field">
-          <label class="field__label" for="precoAnuncio">Preço no Mercado Livre (R$)</label>
-          <span class="field__hint" id="avisoPrecoAutomatico" hidden></span>
-          <input id="precoAnuncio" class="input" type="number" min="0.01" step="0.01">
-          <label class="field__hint"><input type="checkbox" id="precoNaPeca" checked> Gravar também como preço da peça</label>
-        </div>
-        <div class="field">
-          <label class="field__label" for="textoDescricao">Descrição</label>
-          <textarea id="textoDescricao" class="input" rows="10" maxlength="5000"></textarea>
-        </div>
-        <p class="acoes-anuncio">
-          <button type="button" id="botaoSalvarEdicao" class="btn btn--primary" disabled>Salvar preço e descrição</button>
-        </p>
-      </section>
-
-      <section class="card parte-edicao" aria-labelledby="tituloParteFotos">
-        <h2 class="card__title" id="tituloParteFotos">Fotos</h2>
-        <div class="fotos-edicao" id="fotosDoAnuncio"></div>
-        <div id="blocoFotosDaPeca" hidden>
-          <p class="card__subtitle">Fotos salvas na peça. Fotos que já estão no anúncio podem aparecer aqui também.</p>
-          <div class="fotos-edicao" id="fotosDaPeca"></div>
-        </div>
-        <p class="acoes-anuncio">
-          <button type="button" id="botaoNovaFoto" class="btn btn--secondary">Adicionar fotos</button>
-          <button type="button" id="botaoSalvarFotos" class="btn btn--primary" disabled>Enviar fotos ao anúncio</button>
-        </p>
+        <ul class="fotos" id="fotosDoAnuncio" aria-label="Fotos do anúncio, na ordem"></ul>
+        <details id="blocoFotosDaPeca" hidden>
+          <summary id="resumoFotosDaPeca">Fotos da peça fora do anúncio</summary>
+          <ul class="fotos fotos--pequenas" id="fotosDaPeca"></ul>
+        </details>
         <input id="arquivoNovaFoto" class="sr-only" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
       </section>
 
-      <section class="card parte-edicao" aria-labelledby="tituloParteCaracteristicas">
-        <h2 class="card__title" id="tituloParteCaracteristicas">Características</h2>
-        <p class="card__subtitle" id="categoriaEdicao"></p>
-        <div class="field">
-          <label class="field__label" for="condicaoEdicao">Condição da peça</label>
-          <select id="condicaoEdicao" class="select">
-            <option value="">Escolha a condição</option>
-            <option value="novo">Novo</option>
-            <option value="usado">Usado</option>
-            <option value="recondicionado">Recondicionado</option>
-          </select>
-          <span class="field__hint" id="avisoCondicao"></span>
+      <section class="card bloco" aria-labelledby="tituloEditar">
+        <div class="bloco__topo">
+          <h2 class="card__title" id="tituloEditar">Título, preço e venda</h2>
+          <button type="button" id="botaoSalvarEdicao" class="btn btn--primary btn--compact" disabled>Salvar</button>
         </div>
-        <div class="field-grid" id="obrigatoriosEdicao"></div>
-        <details id="blocoOpcionaisEdicao" hidden>
-          <summary id="resumoOpcionaisEdicao">Mais características</summary>
-          <div class="field-grid" id="opcionaisEdicao"></div>
-        </details>
-        <p class="acoes-anuncio"><button type="button" id="botaoSalvarCaracteristicas" class="btn btn--primary" disabled>Salvar características</button></p>
-      </section>
-
-      <section class="card parte-edicao" aria-labelledby="tituloParteVenda">
-        <h2 class="card__title" id="tituloParteVenda">Venda e envio</h2>
-        <div class="field-grid">
+        <div class="campos-anuncio">
+          <div class="field campos-anuncio__inteiro">
+            <label class="field__label" for="tituloEdicao">Título <span class="field__hint" id="contagemTitulo"></span></label>
+            <input id="tituloEdicao" class="input" type="text" maxlength="60" autocomplete="off">
+            <span class="field__hint" id="avisoTitulo"></span>
+          </div>
+          <div class="field">
+            <label class="field__label" for="precoAnuncio">Preço (R$)</label>
+            <input id="precoAnuncio" class="input" type="number" min="0.01" step="0.01">
+            <label class="field__hint"><input type="checkbox" id="precoNaPeca" checked> Gravar também na peça</label>
+          </div>
           <div class="field">
             <label class="field__label" for="tipoEdicao">Tipo de anúncio</label>
             <select id="tipoEdicao" class="select"></select>
-            <span class="field__hint">O Mercado Livre limita a troca do tipo.</span>
+            <span class="field__hint">A troca é limitada.</span>
           </div>
           <div class="field">
             <label class="field__label" for="garantiaEdicao">Garantia</label>
@@ -148,6 +109,49 @@
             <input id="prazoEdicao" class="input" type="number" min="1" max="999" step="1">
             <select id="unidadeEdicao" class="select" aria-label="Unidade do prazo"></select>
           </div>
+          <span class="field__hint campos-anuncio__inteiro" id="avisoPrecoAutomatico" hidden></span>
+          <div class="field campos-anuncio__inteiro">
+            <label class="field__label" for="textoDescricao">Descrição</label>
+            <textarea id="textoDescricao" class="input" rows="4" maxlength="5000"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <section class="card bloco" aria-labelledby="tituloParteCaracteristicas">
+        <div class="bloco__topo">
+          <h2 class="card__title" id="tituloParteCaracteristicas">Características</h2>
+          <button type="button" id="botaoSalvarCaracteristicas" class="btn btn--primary btn--compact" disabled>Salvar</button>
+        </div>
+        <p class="field__hint" id="categoriaEdicao"></p>
+        <div class="campos-anuncio">
+          <div class="field">
+            <label class="field__label" for="condicaoEdicao">Condição da peça</label>
+            <select id="condicaoEdicao" class="select">
+              <option value="">Escolha a condição</option>
+              <option value="novo">Novo</option>
+              <option value="usado">Usado</option>
+              <option value="recondicionado">Recondicionado</option>
+            </select>
+            <span class="field__hint" id="avisoCondicao"></span>
+          </div>
+          <div class="campos-anuncio__grupo" id="obrigatoriosEdicao"></div>
+        </div>
+        <details id="blocoOpcionaisEdicao" hidden>
+          <summary id="resumoOpcionaisEdicao">Mais características</summary>
+          <div class="campos-anuncio" id="opcionaisEdicao"></div>
+        </details>
+      </section>
+
+      <section class="card bloco" aria-labelledby="tituloParteEnvio">
+        <div class="bloco__topo">
+          <h2 class="card__title" id="tituloParteEnvio">Envio</h2>
+          <button type="button" id="botaoSalvarVenda" class="btn btn--primary btn--compact" disabled>Salvar</button>
+        </div>
+        <div class="campos-anuncio" id="embalagemEdicao">
+          <div class="field"><label class="field__label" for="alturaEdicao">Altura (cm)</label><input id="alturaEdicao" class="input" type="number" min="1" max="200" step="1" data-medida="altura"></div>
+          <div class="field"><label class="field__label" for="larguraEdicao">Largura (cm)</label><input id="larguraEdicao" class="input" type="number" min="1" max="200" step="1" data-medida="largura"></div>
+          <div class="field"><label class="field__label" for="comprimentoEdicao">Comprimento (cm)</label><input id="comprimentoEdicao" class="input" type="number" min="1" max="200" step="1" data-medida="comprimento"></div>
+          <div class="field"><label class="field__label" for="pesoEdicao">Peso embalado (kg)</label><input id="pesoEdicao" class="input" type="number" min="0.001" max="70" step="0.001" data-medida="peso"></div>
           <div class="field">
             <label class="field__label" for="retiradaEdicao">Retirar pessoalmente</label>
             <select id="retiradaEdicao" class="select">
@@ -157,16 +161,7 @@
             </select>
           </div>
         </div>
-        <h3>Embalagem</h3>
-        <p class="card__subtitle">Fica gravada na peça e vai para o anúncio.</p>
-        <div class="field-grid" id="embalagemEdicao">
-          <div class="field"><label class="field__label" for="alturaEdicao">Altura (cm)</label><input id="alturaEdicao" class="input" type="number" min="1" max="200" step="1" data-medida="altura"></div>
-          <div class="field"><label class="field__label" for="larguraEdicao">Largura (cm)</label><input id="larguraEdicao" class="input" type="number" min="1" max="200" step="1" data-medida="largura"></div>
-          <div class="field"><label class="field__label" for="comprimentoEdicao">Comprimento (cm)</label><input id="comprimentoEdicao" class="input" type="number" min="1" max="200" step="1" data-medida="comprimento"></div>
-          <div class="field"><label class="field__label" for="pesoEdicao">Peso com a embalagem (kg)</label><input id="pesoEdicao" class="input" type="number" min="0.001" max="70" step="0.001" data-medida="peso"></div>
-        </div>
-        <label class="field__hint"><input type="checkbox" id="enviarEmbalagem"> Enviar a embalagem ao anúncio</label>
-        <p class="acoes-anuncio"><button type="button" id="botaoSalvarVenda" class="btn btn--primary" disabled>Salvar venda e envio</button></p>
+        <label class="field__hint"><input type="checkbox" id="enviarEmbalagem"> Enviar a embalagem ao anúncio (fica gravada na peça)</label>
       </section>
       </div>
 
@@ -301,10 +296,10 @@
   <script src="../js/ml-veiculos.js?v=2"></script>
   <script src="../js/ml-no-anuncio.js?v=3"></script>
   <script src="../js/ml-envio-veiculos.js?v=4"></script>
-  <script src="../js/ml-campos-categoria.js?v=1"></script>
-  <script src="../js/ml-editar-anuncio.js?v=1"></script>
+  <script src="../js/ml-campos-categoria.js?v=2"></script>
+  <script src="../js/ml-editar-anuncio.js?v=2"></script>
   <script src="../js/ml-pedidos-tela.js?v=3"></script>
-  <script src="../js/anuncio.js?v=11"></script>
+  <script src="../js/anuncio.js?v=12"></script>
   <script src="../js/sidebar.js?v=19"></script>
 </body>
 </html>

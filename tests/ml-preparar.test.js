@@ -183,3 +183,15 @@ test("veiculos: lista não repete e ano com todas as versões substitui as solta
   assert.equal(juntar([item("2021")], [item("2021", "b")]).map(v => v.versao.id).join(), "b");
   assert.equal(juntar([], Array.from({ length: MAXIMO + 1 }, (_, n) => item(String(n)))), null);
 });
+
+test("preparo: marca o que pode ser exigido, o que é de peça nova e o que aceita vários valores", async () => {
+  const { lerAtributos } = await carregar();
+  const { opcionais } = lerAtributos([
+    { id: "GTIN", tags: { conditional_required: true, multivalued: true } },
+    { id: "EMPTY_GTIN_REASON", tags: { hidden: true } },
+    { id: "LADO", tags: { new_required: true } },
+    { id: "COR", tags: {} }
+  ]);
+  const marcas = Object.fromEntries(opcionais.map(({ id, condicional, novo, multiplo }) => [id, [condicional, novo, multiplo].map(Boolean)]));
+  assert.deepEqual(marcas, { GTIN: [true, false, true], EMPTY_GTIN_REASON: [true, false, false], LADO: [false, true, false], COR: [false, false, false] });
+});
