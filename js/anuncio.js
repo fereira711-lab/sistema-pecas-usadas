@@ -229,6 +229,7 @@
         mostrar();
         if (!recado) avisar(comHistorico(resposta, ""));
         carregarHistorico();
+        window.mlQualidade.mostrar(peca.id);
       } catch (erro) {
         console.error("Erro ao atualizar o anúncio:", erro);
         avisar(`${erro.message || "Não foi possível ler o anúncio."} A tela mostra a última leitura.`);
@@ -253,6 +254,7 @@
       mostrar();
       avisar(comHistorico(resposta, resposta.aviso || "Anúncio atualizado."), deuCerto ? "success" : "");
       carregarHistorico();
+      window.mlQualidade.mostrar(peca.id);
     } catch (erro) {
       console.error("Erro ao editar o anúncio:", erro);
       avisar(erro.message || "Não foi possível salvar. Clique em Ler de novo antes de tentar outra vez.");
@@ -297,6 +299,7 @@
       mostrar();
       avisar(aviso, deuCerto ? "success" : "");
       carregarHistorico();
+      window.mlQualidade.mostrar(peca.id);
     } catch (erro) {
       console.error("Erro ao editar o anúncio:", erro);
       lido = null;
