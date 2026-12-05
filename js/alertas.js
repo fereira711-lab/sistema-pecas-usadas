@@ -214,13 +214,13 @@ function descreverGrupo(grupo, dados) {
       return {
         nome: ["pedido", "pedidos"],
         complemento: "do Mercado Livre para decidir",
-        resumo: "Cancelamento ou venda sem estoque para dar baixa",
+        resumo: "Cancelamento, devolução a caminho ou venda sem estoque para dar baixa",
         colunas: [["Pedido"], ["Peça"], ["O que houve"]],
         linhas: itens.map(item => ({
           celulas: [
             celula(item.pedido_id, "mono cell-nowrap"),
             criarCelulaPeca(pecaPorId.get(Number(item.peca_id))),
-            celula(item.situacao === "cancelado" ? `Cancelado (${item.quantidade} un.)` : `Pago sem estoque (${item.quantidade} un.)`)
+            celula(`${{ cancelado: "Cancelado", aguardando_devolucao: "Aguardando a devolução chegar" }[item.situacao] || "Pago sem estoque"} (${item.quantidade} un.)`)
           ],
           acao: { texto: "Decidir", href: `anuncio.html?pecaId=${encodeURIComponent(item.peca_id)}` }
         }))

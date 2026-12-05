@@ -4,7 +4,8 @@
 // A leitura não altera nada; cada escrita é uma tentativa, sem repetir. A descrição só sai quando o
 // Mercado Livre confirma que o anúncio está sem ela. "sincronizar" deixa a quantidade igual ao estoque,
 // pausa com estoque zerado e reativa só o que parou por falta de estoque. Se o anúncio já teve venda no
-// Mercado Livre sem baixa no Pátio, aumentar exige o clique em "igualar". "editar" só muda o que
+// Mercado Livre sem baixa no Pátio, aumentar exige o clique em "igualar". "segurar" (devolução a
+// caminho) só reduz a quantidade ou pausa. "editar" só muda o que
 // a pessoa alterou, e recusa se o anúncio mudou no Mercado Livre depois da leitura que ela viu.
 // Nunca encerra nem apaga.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
@@ -13,7 +14,7 @@ import { lerCampos, lerSecoes, montarPassos, retratoDosCampos } from "./ml-edita
 
 const TEMPO_ENVIO_MS = 30 * 1000;
 const MAX_DESCRICAO = 5000;
-const ACOES = ["situacao", "descricao", "pausar", "reativar", "sincronizar", "igualar", "editar"];
+const ACOES = ["situacao", "descricao", "pausar", "reativar", "sincronizar", "igualar", "segurar", "editar"];
 // De qual situação cada ação parte e aonde chega.
 const MUDANCAS = {
   pausar: { de: "active", para: "paused", feito: "Anúncio pausado.", jaEsta: "O anúncio já está pausado.", outra: "Só um anúncio ativo pode ser pausado." },
@@ -238,6 +239,20 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
         aviso = `${antes} ${aviso}`.trim();
       }
       if (acao === "igualar" && !ajustar && !religar) aviso = "O anúncio já está igual ao estoque. Nada foi enviado.";
+    }
+  }
+
+  // Devolução a caminho: o Mercado Livre pode voltar a oferecer a unidade que ainda não chegou.
+  if (acao === "segurar" && texto(item.corpo.status) !== "closed") {
+    const atual = texto(item.corpo.status);
+    const anunciada = item.corpo.available_quantity;
+    const saldo = await lerSaldo();
+    const reduzir = saldo > 0 && ["active", "paused"].includes(atual) && Number.isInteger(anunciada) && anunciada > saldo;
+    const pausar = saldo <= 0 && atual === "active";
+    if (reduzir || pausar) {
+      if (!await contaConfere()) return falha(409, SEM_CONTA);
+      if (pausar) pausouSemEstoque = await mudarSituacao("pausar");
+      else await mudarQuantidade(saldo);
     }
   }
 

@@ -1522,16 +1522,30 @@
     return data;
   }
 
-  // Pedidos do Mercado Livre que esperam uma decisão (cancelado ou pago sem estoque). Só leitura.
+  // Pedidos do Mercado Livre que esperam uma pessoa (cancelado, devolução a caminho ou pago sem estoque). Só leitura.
   async function listarPedidosPendentes(pecaId) {
     const cliente = obterCliente();
     if (!cliente) return [];
 
     let consulta = cliente.from("ml_pedidos")
       .select("id, pedido_id, item_id, peca_id, quantidade, situacao, atualizado_em")
-      .in("situacao", ["cancelado", "sem_estoque"]);
+      .in("situacao", ["cancelado", "aguardando_devolucao", "sem_estoque"]);
     if (pecaId) consulta = consulta.eq("peca_id", pecaId);
     const { data, error } = await consulta.order("atualizado_em", { ascending: false }).limit(200);
+    if (error) throw error;
+    return data;
+  }
+
+  // Vendas do Mercado Livre canceladas ou com devolução, inclusive as já desfeitas (cópia guardada). Só leitura.
+  async function listarVendasCanceladas(pecaId) {
+    const cliente = obterCliente();
+    if (!cliente) return [];
+
+    let consulta = cliente.from("ml_pedidos")
+      .select("id, pedido_id, peca_id, situacao, venda_id, venda:venda_desfeita->venda")
+      .in("situacao", ["cancelado", "aguardando_devolucao", "mantido", "devolvido"]);
+    if (pecaId) consulta = consulta.eq("peca_id", pecaId);
+    const { data, error } = await consulta.order("id", { ascending: false }).limit(1000);
     if (error) throw error;
     return data;
   }
@@ -1603,6 +1617,7 @@
     listarHistoricoAnuncio,
     listarNovidadesAnuncios,
     listarPedidosPendentes,
+    listarVendasCanceladas,
     marcarHistoricoVisto,
     listarOrigens,
     buscarOrigemPorId,

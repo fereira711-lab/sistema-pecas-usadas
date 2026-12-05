@@ -1,13 +1,18 @@
 // Avisos do Mercado Livre: gravar na chegada, processar depois e recuperar o que se perdeu.
-// Nada aqui altera o anúncio. Pedido pago dá baixa no estoque; pedido cancelado só avisa, e quem
-// decide se as unidades voltam é uma pessoa (ml-pedidos.mjs).
+// Pedido pago dá baixa no estoque; cancelado ou com devolução só avisa, e quem decide se as unidades
+// voltam é uma pessoa (ml-pedidos.mjs). A única escrita no anúncio é enquanto uma devolução está a
+// caminho: a quantidade pode ser reduzida ou o anúncio pausado, nunca aumentada nem reativado.
 // O endereço é público, então nada do aviso é aceito como verdade: o recurso é lido com a nossa autorização.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 import { consultarAnuncio } from "./ml-anuncio.mjs";
 import { linhaDeVenda } from "./ml-historico.mjs";
 
-const TOPICOS = ["items", "items_prices", "orders_v2"];
+const TOPICOS = ["items", "items_prices", "orders_v2", "shipments", "post_purchase"];
 const RECURSO = /^\/[A-Za-z0-9_\-/.]{1,120}$/;
+// Situações do envio que só existem depois de a peça sair.
+const SAIU = ["shipped", "delivered", "not_delivered"];
+// Devolução que não vai mais acontecer. Qualquer outra situação continua esperando a decisão de uma pessoa.
+const DESISTIDA = ["cancelled", "expired"];
 const MAX_TENTATIVAS = 24;
 const ESPERA_MS = 4 * 60 * 1000;
 const PARADO_MS = 60 * 60 * 1000;
@@ -19,7 +24,9 @@ const iso = momento => new Date(momento).toISOString();
 // null = aviso que não é nosso: é aceito (para o Mercado Livre não repetir) e descartado.
 function lerAviso(env, corpo) {
   const topico = String(corpo?.topic ?? "");
-  const recurso = String(corpo?.resource ?? "");
+  let recurso = String(corpo?.resource ?? "");
+  // A documentação mostra o recurso de reclamação sem a barra inicial.
+  if (recurso.startsWith("post-purchase/")) recurso = `/${recurso}`;
   if (!env.ML_CLIENT_ID || String(corpo?.application_id) !== env.ML_CLIENT_ID || String(corpo?.user_id) !== CONTA_TESTE) return null;
   if (!TOPICOS.includes(topico) || !RECURSO.test(recurso)) return null;
   const enviado = Date.parse(corpo.sent);
@@ -34,7 +41,8 @@ export async function receberAviso({ env, banco, corpo }) {
 }
 
 async function relerAnuncio(contexto, pecaId) {
-  const resultado = await consultarAnuncio({ ...contexto, pedido: { pecaId, acao: "situacao" } });
+  const acao = await contexto.banco.temDevolucaoPendente?.(pecaId) ? "segurar" : "situacao";
+  const resultado = await consultarAnuncio({ ...contexto, pedido: { pecaId, acao } });
   if (resultado.status !== 200) throw new Error(resultado.corpo?.erro || "Leitura do anúncio falhou.");
   if (resultado.corpo.historicoFalhou) throw new Error("O histórico não foi gravado.");
 }
@@ -44,21 +52,28 @@ async function lerComToken({ env, banco, buscar, agora }) {
   if (!conexao || conexao.situacao !== "conectada" || conexao.ml_user_id !== CONTA_TESTE || !conexao.access_token) {
     throw new Error("Conta do Mercado Livre desconectada.");
   }
-  return caminho => chamar(buscar, caminho, { method: "GET", headers: { Authorization: `Bearer ${conexao.access_token}` } });
+  return (caminho, cabecalhos = {}) => chamar(buscar, caminho, { method: "GET", headers: { Authorization: `Bearer ${conexao.access_token}`, ...cabecalhos } });
 }
 
-async function tratar(contexto, aviso) {
-  const { banco, agora } = contexto;
-  if (aviso.topico !== "orders_v2") {
-    const itemId = aviso.recurso.match(/MLB\d+/)?.[0];
-    const registro = itemId ? await banco.lerAnuncioPorItem(itemId) : null;
-    if (registro) await relerAnuncio(contexto, registro.peca_id);
-    return;
+// O envio do pedido: situação e quando a peça saiu (null = ainda não saiu).
+async function lerEnvio(ler, pedido, agora) {
+  const envioId = String(pedido.shipping?.id ?? "");
+  if (!/^\d+$/.test(envioId)) return {};
+  const resposta = await ler(`/shipments/${envioId}`);
+  if (resposta.status !== 200 || !resposta.corpo) {
+    // No cancelamento é o envio que diz se a peça já saiu: tenta de novo. A baixa da venda paga não espera.
+    if (pedido.status === "cancelled" && resposta.status !== 404) throw new Error(`Leitura do envio falhou (${resposta.status}).`);
+    return { p_envio_id: envioId };
   }
+  const envio = resposta.corpo;
+  const situacao = String(envio.status || "");
+  const saiuEm = envio.status_history?.date_shipped || (SAIU.includes(situacao) ? envio.last_updated || iso(agora) : null);
+  return { p_envio_id: envioId, p_envio_situacao: situacao || null, p_enviado_em: saiuEm };
+}
 
-  const numero = aviso.recurso.match(/^\/orders\/(\d+)$/)?.[1];
-  if (!numero) return;
-  const ler = await lerComToken(contexto);
+// Lê o pedido e registra venda, cancelamento e envio. Com "devolucao", marca a espera antes de reler o anúncio.
+async function tratarPedido(contexto, ler, numero, devolucao = null) {
+  const { banco, agora } = contexto;
   const resposta = await ler(`/orders/${numero}`);
   if (resposta.status !== 200 || !resposta.corpo) throw new Error(`Leitura do pedido falhou (${resposta.status}).`);
   const pedido = resposta.corpo;
@@ -71,13 +86,55 @@ async function tratar(contexto, aviso) {
     await banco.registrarHistorico([await linhaDeVenda({ registro, pedido, item: linha, agora })]);
     vendidos.push(registro);
   }
-  await acompanharEstoque(banco, pedido, vendidos);
+  if (!vendidos.length) return;
+  await acompanharEstoque(banco, pedido, vendidos, await lerEnvio(ler, pedido, agora));
+  if (devolucao) await banco.registrarDevolucao({ p_pedido_id: String(pedido.id), ...devolucao, p_pedido_cancelado: pedido.status === "cancelled" });
   // A venda muda quantidade e situação do anúncio.
   for (const registro of vendidos) await relerAnuncio(contexto, registro.peca_id);
 }
 
+// Reclamação: só interessa a que tem devolução da peça. Formato conforme a documentação, ainda sem caso real.
+async function tratarReclamacao(contexto, ler, numero) {
+  const reclamacao = await ler(`/post-purchase/v1/claims/${numero}`);
+  if (reclamacao.status !== 200 || !reclamacao.corpo) throw new Error(`Leitura da reclamação falhou (${reclamacao.status}).`);
+  const devolucao = await ler(`/post-purchase/v2/claims/${numero}/returns`);
+  // 404 = reclamação sem devolução.
+  if (devolucao.status === 404) return;
+  if (devolucao.status !== 200 || !devolucao.corpo) throw new Error(`Leitura da devolução falhou (${devolucao.status}).`);
+  const situacao = String(devolucao.corpo.status || "");
+  if (!situacao) return;
+  const { resource, resource_id: id } = reclamacao.corpo;
+  const pedido = resource === "order" ? String(id ?? "")
+    : resource === "shipment" ? await contexto.banco.lerPedidoPorEnvio(String(id ?? "")) : null;
+  if (!/^\d+$/.test(String(pedido ?? ""))) return;
+  await tratarPedido(contexto, ler, pedido, { p_reclamacao_id: numero, p_devolucao_situacao: situacao, p_aberta: !DESISTIDA.includes(situacao) });
+}
+
+async function tratar(contexto, aviso) {
+  const { banco } = contexto;
+  if (["items", "items_prices"].includes(aviso.topico)) {
+    const itemId = aviso.recurso.match(/MLB\d+/)?.[0];
+    const registro = itemId ? await banco.lerAnuncioPorItem(itemId) : null;
+    if (registro) await relerAnuncio(contexto, registro.peca_id);
+    return;
+  }
+
+  const formatos = { orders_v2: /^\/orders\/(\d+)$/, shipments: /^\/shipments\/(\d+)$/, post_purchase: /\/claims\/(\d+)/ };
+  const numero = aviso.recurso.match(formatos[aviso.topico])?.[1];
+  if (!numero) return;
+  if (aviso.topico === "shipments") {
+    // Só interessa o envio de um pedido que o Pátio já acompanha.
+    const pedido = await banco.lerPedidoPorEnvio(numero);
+    if (pedido) await tratarPedido(contexto, await lerComToken(contexto), pedido);
+    return;
+  }
+  const ler = await lerComToken(contexto);
+  if (aviso.topico === "orders_v2") await tratarPedido(contexto, ler, numero);
+  else await tratarReclamacao(contexto, ler, numero);
+}
+
 // Um registro por anúncio no pedido; o banco garante que a baixa acontece uma vez só.
-async function acompanharEstoque(banco, pedido, vendidos) {
+async function acompanharEstoque(banco, pedido, vendidos, envio) {
   if (!["paid", "cancelled"].includes(pedido.status)) return;
   for (const registro of new Map(vendidos.map(linha => [linha.item_id, linha])).values()) {
     const linhas = pedido.order_items.filter(linha => String(linha.item?.id) === registro.item_id);
@@ -88,7 +145,8 @@ async function acompanharEstoque(banco, pedido, vendidos) {
       p_pedido_id: String(pedido.id), p_item_id: registro.item_id, p_anuncio_id: registro.id, p_peca_id: registro.peca_id,
       p_quantidade: quantidade, p_valor_unitario: Math.round(valor / quantidade * 100) / 100, p_status: pedido.status,
       p_criado_no_ml: pedido.date_created || null,
-      p_data_venda: String(pedido.date_closed || pedido.date_created || "").slice(0, 10) || null
+      p_data_venda: String(pedido.date_closed || pedido.date_created || "").slice(0, 10) || null,
+      ...envio
     });
   }
 }

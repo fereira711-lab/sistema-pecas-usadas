@@ -545,3 +545,118 @@ test("pedido: a decisão grava no banco e o mesmo clique iguala o anúncio", asy
   await decidir({ pecaId: 7, acao: "dispensar", pedido: 5 });
   assert.equal(falso.escritas().length, 1);
 });
+
+const importar = nome => import(pathToFileURL(path.join(__dirname, "..", "supabase", "functions", "_shared", nome)));
+
+test("devolução a caminho: só reduz ou pausa, nunca aumenta nem reativa", async () => {
+  const ativo = quantidade => [200, { ...NO_ML, status: "active", sub_status: [], available_quantity: quantidade, sold_quantity: 1 }];
+
+  const reduz = cenario({ registro: COM_LEITURA, item: ativo(3), saldo: 2 });
+  await reduz.consultar("segurar");
+  assert.deepEqual(reduz.escritas().map(chamada => chamada.corpo), [{ available_quantity: 2 }]);
+
+  const pausa = cenario({ registro: COM_LEITURA, item: ativo(1), saldo: 0 });
+  await pausa.consultar("segurar");
+  assert.deepEqual(pausa.escritas().map(chamada => chamada.corpo), [{ status: "paused" }]);
+
+  const sobe = cenario({ registro: COM_LEITURA, item: ativo(1), saldo: 5 });
+  await sobe.consultar("segurar");
+  assert.equal(sobe.escritas().length, 0);
+
+  const parado = cenario({ registro: COM_LEITURA, item: [200, { ...NO_ML, status: "paused", sub_status: ["out_of_stock"], available_quantity: 0 }], saldo: 2 });
+  await parado.consultar("segurar");
+  assert.equal(parado.escritas().length, 0);
+});
+
+function avisos({ pedido, envio = [200, { status: "ready_to_ship" }], reclamacao, devolucao, esperando = false, item, saldo = 2 }) {
+  const falso = cenario({ registro: COM_LEITURA, item: [200, item || { ...NO_ML, status: "active", sub_status: [], available_quantity: 3, sold_quantity: 1 }], saldo });
+  const registrados = [];
+  const devolucoes = [];
+  let espera = esperando;
+  Object.assign(falso.banco, {
+    async guardarAviso(linha) { return { id: 1, tentativas: 0, ...linha }; },
+    async marcarAviso() {},
+    async registrarPedido(dados) { registrados.push(dados); },
+    async registrarDevolucao(dados) { devolucoes.push(dados); espera = dados.p_aberta; },
+    async temDevolucaoPendente() { return espera; },
+    async lerPedidoPorEnvio(id) { return id === "900" ? "55" : null; },
+    async lerAnuncioPorItem() { return { id: 3, peca_id: 7, item_id: "MLB999" }; }
+  });
+  const respostas = { "/orders/55": [200, pedido], "/shipments/900": envio, "/post-purchase/v1/claims/77": reclamacao, "/post-purchase/v2/claims/77/returns": devolucao };
+  const buscar = async (url, opcoes) => {
+    const achada = respostas[new URL(url).pathname];
+    return achada ? { status: achada[0], json: async () => achada[1] } : falso.buscar(url, opcoes);
+  };
+  const contexto = { env: ENV, banco: falso.banco, buscar };
+  const enviar = async (modulo, topic, resource) => {
+    const aviso = await modulo.receberAviso({ ...contexto, corpo: { topic, resource, user_id: 3683311088, application_id: "app" } });
+    return aviso && modulo.processarAviso(contexto, aviso);
+  };
+  return { falso, registrados, devolucoes, enviar };
+}
+
+const PEDIDO = { id: 55, status: "cancelled", seller: { id: 3683311088 }, shipping: { id: 900 }, order_items: [{ item: { id: "MLB999" }, quantity: 1, unit_price: 100 }] };
+
+test("envio: o pedido leva quando a peça saiu; sem leitura do envio o cancelamento espera e a venda não", async () => {
+  const modulo = await importar("ml-notificacao.mjs");
+  const enviado = avisos({ pedido: PEDIDO, envio: [200, { status: "shipped", status_history: { date_shipped: "2026-12-05T10:00:00Z" } }] });
+  assert.equal(await enviado.enviar(modulo, "shipments", "/shipments/900"), true);
+  const dados = enviado.registrados[0];
+  assert.deepEqual([dados.p_envio_id, dados.p_envio_situacao, dados.p_enviado_em], ["900", "shipped", "2026-12-05T10:00:00Z"]);
+
+  const alheio = avisos({ pedido: PEDIDO });
+  assert.equal(await alheio.enviar(modulo, "shipments", "/shipments/111"), true);
+  assert.equal(alheio.registrados.length, 0);
+
+  const naoSaiu = avisos({ pedido: PEDIDO });
+  await naoSaiu.enviar(modulo, "orders_v2", "/orders/55");
+  assert.equal(naoSaiu.registrados[0].p_enviado_em, null);
+
+  const cancelado = avisos({ pedido: PEDIDO, envio: [500, {}] });
+  assert.equal(await cancelado.enviar(modulo, "orders_v2", "/orders/55"), false);
+  assert.equal(cancelado.registrados.length, 0);
+
+  const pago = avisos({ pedido: { ...PEDIDO, status: "paid" }, envio: [500, {}] });
+  assert.equal(await pago.enviar(modulo, "orders_v2", "/orders/55"), true);
+  assert.equal(pago.registrados.length, 1);
+});
+
+test("reclamação: com devolução o pedido espera e o anúncio é segurado; sem devolução nada acontece", async () => {
+  const modulo = await importar("ml-notificacao.mjs");
+  const reclamacao = [200, { resource: "order", resource_id: 55 }];
+  const pago = { ...PEDIDO, status: "paid" };
+
+  const aberta = avisos({ pedido: pago, reclamacao, devolucao: [200, { status: "opened" }] });
+  assert.equal(await aberta.enviar(modulo, "post_purchase", "post-purchase/v1/claims/77"), true);
+  assert.deepEqual(aberta.devolucoes, [{ p_pedido_id: "55", p_reclamacao_id: "77", p_devolucao_situacao: "opened", p_aberta: true, p_pedido_cancelado: false }]);
+  assert.deepEqual(aberta.falso.escritas().map(chamada => chamada.corpo), [{ available_quantity: 2 }]);
+
+  const desistida = avisos({ pedido: pago, reclamacao, devolucao: [200, { status: "cancelled" }] });
+  await desistida.enviar(modulo, "post_purchase", "/post-purchase/v1/claims/77");
+  assert.equal(desistida.devolucoes[0].p_aberta, false);
+  assert.equal(desistida.falso.escritas().length, 0);
+
+  const semDevolucao = avisos({ pedido: pago, reclamacao, devolucao: [404, {}] });
+  assert.equal(await semDevolucao.enviar(modulo, "post_purchase", "/post-purchase/v1/claims/77"), true);
+  assert.equal(semDevolucao.devolucoes.length + semDevolucao.registrados.length, 0);
+
+  // O Mercado Livre repõe a quantidade no cancelamento: o aviso do anúncio segura de novo.
+  const reposto = avisos({ pedido: pago, esperando: true });
+  await reposto.enviar(modulo, "items", "/items/MLB999");
+  assert.deepEqual(reposto.falso.escritas().map(chamada => chamada.corpo), [{ available_quantity: 2 }]);
+});
+
+test("listas de vendas: a venda desfeita volta como cancelada; as outras ganham a marca", () => {
+  const vm = require("node:vm");
+  const fs = require("node:fs");
+  const contexto = { window: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "ml-pedidos-tela.js"), "utf8"), contexto);
+  const { marcas, desfeitas } = contexto.window.mlPedidos.separarCanceladas([
+    { situacao: "aguardando_devolucao", venda_id: 4 },
+    { situacao: "devolvido", pedido_id: "9", peca_id: 7, venda: { data_venda: "2026-12-05", canal_venda: "Mercado Livre", quantidade_vendida: 1, valor_total: "1500.00" } },
+    { situacao: "devolvido", venda: null }
+  ]);
+  assert.equal(marcas.get(4), "Aguardando devolução");
+  assert.deepEqual([desfeitas.length, desfeitas[0].valorTotal, desfeitas[0].pedidoId], [1, 1500, "9"]);
+});
+

@@ -98,6 +98,17 @@ export const banco = {
   async registrarPedido(dados: Record<string, unknown>) {
     conferir(await cliente.rpc("ml_registrar_pedido", dados));
   },
+  async registrarDevolucao(dados: Record<string, unknown>) {
+    conferir(await cliente.rpc("ml_registrar_devolucao", dados));
+  },
+  async lerPedidoPorEnvio(envioId: string) {
+    const linhas = conferir(await cliente.from("ml_pedidos").select("pedido_id").eq("envio_id", envioId).limit(1)) ?? [];
+    return linhas[0]?.pedido_id ?? null;
+  },
+  async temDevolucaoPendente(pecaId: number) {
+    const linhas = conferir(await cliente.from("ml_pedidos").select("id").eq("peca_id", pecaId).eq("situacao", "aguardando_devolucao").limit(1)) ?? [];
+    return linhas.length > 0;
+  },
   // null = feito. As recusas da própria função (já resolvido, venda sumida) voltam como texto.
   async decidirPedido(dados: Record<string, unknown>) {
     const resultado = await cliente.rpc("ml_decidir_pedido", dados);

@@ -667,7 +667,8 @@ async function carregarContextoSupabase(pecaId) {
     custosPeca,
     vendas,
     custosVenda,
-    consumosEstoque
+    consumosEstoque,
+    canceladas
   ] = await Promise.all([
     window.supabaseService.buscarPecaPorId(pecaId),
     window.supabaseService.listarOrigens(),
@@ -675,7 +676,12 @@ async function carregarContextoSupabase(pecaId) {
     window.supabaseService.listarCustosPeca(),
     window.supabaseService.listarVendas(),
     window.supabaseService.listarCustosVenda(),
-    window.supabaseService.listarConsumosEstoque()
+    window.supabaseService.listarConsumosEstoque(),
+    // Sem as canceladas a tela continua funcionando.
+    Promise.resolve(window.supabaseService.listarVendasCanceladas?.(pecaId)).catch(erro => {
+      console.error("Erro ao carregar as vendas canceladas:", erro);
+      return [];
+    })
   ]);
 
   if (!produto) {
@@ -696,6 +702,7 @@ async function carregarContextoSupabase(pecaId) {
     vendas: vendasProduto,
     custosVenda: custosVendaProduto,
     consumosEstoque: consumosProduto,
+    canceladas: canceladas || [],
     origemPrincipal: produto.origem || entradasProduto.find(entrada => entrada.origemDescricao)?.origemDescricao || "",
     origens: origens || []
   };
@@ -1327,12 +1334,28 @@ function renderizarCustos() {
 }
 
 function renderizarVendas() {
-  if (contextoProduto.vendas.length === 0) {
+  const { marcas, desfeitas } = window.mlPedidos?.separarCanceladas(contextoProduto.canceladas) || { marcas: new Map(), desfeitas: [] };
+  const pilula = (texto, cor) => texto ? ` <span class="pill pill--${cor}">${escaparHtml(texto)}</span>` : "";
+  if (contextoProduto.vendas.length === 0 && desfeitas.length === 0) {
     tabelaVendasProduto.innerHTML = '<tr class="data-table__empty"><td colspan="6">Nenhuma venda registrada para esta peça.</td></tr>';
     return;
   }
 
-  tabelaVendasProduto.innerHTML = ordenarVendasPorData(contextoProduto.vendas).map(venda => {
+  // As desfeitas aparecem na lista, mas não entram em receita, lucro nem contagem.
+  tabelaVendasProduto.innerHTML = ordenarVendasPorData([...contextoProduto.vendas, ...desfeitas]).map(venda => {
+    if (venda.pedidoId) {
+      return `
+      <tr>
+        <td class="cell-nowrap" data-label="Data">${formatarData(obterDataVenda(venda))}</td>
+        <td class="cell-muted" data-label="Canal">${escaparHtml(venda.canalVenda || "—")}${pilula(venda.marca, "neutral")}</td>
+        <td class="num cell-muted" data-label="Qtd.">${formatarNumero(venda.quantidadeVendida)}</td>
+        <td class="num cell-muted" data-label="Valor"><s>${formatarMoeda(venda.valorTotal)}</s></td>
+        <td class="num cell-muted" data-label="Lucro">—</td>
+        <td class="cell-acoes"><a class="btn btn--secondary btn--compact" href="anuncio.html?pecaId=${encodeURIComponent(venda.pecaId)}&aba=historico">Ver histórico</a></td>
+      </tr>
+    `;
+    }
+
     const href = `detalhes-venda.html?vendaId=${encodeURIComponent(venda.id)}`;
     const resultado = window.financeiroUtils?.calcularLucroVenda(venda, contextoProduto.consumosEstoque, contextoProduto.custosVenda, {
       custosPeca: contextoProduto.custosPeca,
@@ -1345,7 +1368,7 @@ function renderizarVendas() {
     return `
       <tr>
         <td class="cell-nowrap" data-label="Data">${formatarData(obterDataVenda(venda))}</td>
-        <td class="cell-muted" data-label="Canal">${escaparHtml(venda.canalVenda || "—")}</td>
+        <td class="cell-muted" data-label="Canal">${escaparHtml(venda.canalVenda || "—")}${pilula(marcas.get(Number(venda.id)), "warning")}</td>
         <td class="num" data-label="Qtd.">${formatarNumero(quantidadeVendida(venda))}</td>
         <td class="num cell-strong" data-label="Valor">${formatarMoeda(valorVenda(venda))}</td>
         ${lucro}

@@ -65,11 +65,12 @@ function obterGrupoCanal(canal) {
   return CANAIS_FIXOS.find(fixo => normalizarTexto(fixo) === chave) || "Outro";
 }
 
-function montarLinhasVendas(vendas, pecas, origens) {
+function montarLinhasVendas(vendas, pecas, origens, canceladas = []) {
+  const { marcas, desfeitas } = window.mlPedidos?.separarCanceladas(canceladas) || { marcas: new Map(), desfeitas: [] };
   const pecasPorId = new Map(pecas.map(peca => [Number(peca.id), peca]));
   const origensPorId = new Map(origens.map(origem => [Number(origem.id), origem]));
 
-  return vendas.map(venda => {
+  return [...vendas, ...desfeitas].map(venda => {
     const peca = pecasPorId.get(Number(venda.pecaId)) || null;
     const origem = peca ? origensPorId.get(Number(peca.origemId)) || null : null;
 
@@ -82,9 +83,11 @@ function montarLinhasVendas(vendas, pecas, origens) {
       canal: venda.canalVenda || "",
       grupoCanal: obterGrupoCanal(venda.canalVenda),
       quantidade: Number(venda.quantidadeVendida || 0),
-      valor: Number(venda.valorTotal || 0)
+      valor: Number(venda.valorTotal || 0),
+      desfeita: Boolean(venda.pedidoId),
+      marca: venda.marca || marcas.get(Number(venda.id)) || ""
     };
-  }).sort((a, b) => b.data.localeCompare(a.data) || Number(b.venda.id) - Number(a.venda.id));
+  }).sort((a, b) => b.data.localeCompare(a.data) || Number(b.venda.id || 0) - Number(a.venda.id || 0));
 }
 
 // Cada palavra digitada precisa aparecer no SKU, na peça, na origem, no canal ou na observação.
@@ -105,7 +108,10 @@ function filtrarLinhas(linhas, filtros) {
 // ---- Renderização ----
 
 function renderizarLinha(linha) {
-  const href = `detalhes-venda.html?vendaId=${encodeURIComponent(linha.venda.id)}`;
+  // Venda desfeita não tem mais extrato: o caminho é o histórico do anúncio.
+  const href = linha.desfeita
+    ? `anuncio.html?pecaId=${encodeURIComponent(linha.venda.pecaId)}&aba=historico`
+    : `detalhes-venda.html?vendaId=${encodeURIComponent(linha.venda.id)}`;
   const detalhe = [
     linha.sku ? `<span class="mono">${escaparHtml(linha.sku)}</span>` : "",
     linha.origem ? escaparHtml(linha.origem) : ""
@@ -120,10 +126,10 @@ function renderizarLinha(linha) {
           ${detalhe ? `<span class="item-cell__meta">${detalhe}</span>` : ""}
         </div>
       </td>
-      <td class="cell-muted" data-label="Canal">${escaparHtml(linha.canal || "—")}</td>
+      <td class="cell-muted" data-label="Canal">${escaparHtml(linha.canal || "—")}${linha.marca ? ` <span class="pill pill--${linha.desfeita ? "neutral" : "warning"}">${escaparHtml(linha.marca)}</span>` : ""}</td>
       <td class="num" data-label="Qtd.">${formatarNumero(linha.quantidade)}</td>
-      <td class="num cell-strong" data-label="Valor">${formatarMoeda(linha.valor)}</td>
-      <td class="cell-acoes"><a class="btn btn--secondary btn--compact" href="${href}">Ver venda</a></td>
+      <td class="num ${linha.desfeita ? "cell-muted" : "cell-strong"}" data-label="Valor">${linha.desfeita ? `<s>${formatarMoeda(linha.valor)}</s>` : formatarMoeda(linha.valor)}</td>
+      <td class="cell-acoes"><a class="btn btn--secondary btn--compact" href="${href}">${linha.desfeita ? "Ver histórico" : "Ver venda"}</a></td>
     </tr>
   `;
 }
@@ -180,17 +186,27 @@ async function iniciarHistoricoVendas() {
   }
 
   try {
-    const [vendas, pecas, origens] = await Promise.all([
+    let falhaCanceladas = false;
+    const [vendas, pecas, origens, canceladas] = await Promise.all([
       window.supabaseService.listarVendas(),
       window.supabaseService.listarPecas(),
-      window.supabaseService.listarOrigens()
+      window.supabaseService.listarOrigens(),
+      // Sem as canceladas a lista continua funcionando, com aviso.
+      Promise.resolve(window.supabaseService.listarVendasCanceladas?.()).catch(erro => {
+        console.error("Erro ao carregar as vendas canceladas:", erro);
+        falhaCanceladas = true;
+        return [];
+      })
     ]);
 
-    linhasVendas = montarLinhasVendas(vendas || [], pecas || [], origens || []);
-    resumoVendas.textContent = linhasVendas.length
-      ? plural(linhasVendas.length, "venda registrada", "vendas registradas")
-      : "Nenhuma venda registrada";
-    mensagemHistorico.textContent = "";
+    linhasVendas = montarLinhasVendas(vendas || [], pecas || [], origens || [], canceladas || []);
+    const desfeitas = linhasVendas.filter(linha => linha.desfeita).length;
+    const registradas = linhasVendas.length - desfeitas;
+    resumoVendas.textContent = [
+      registradas ? plural(registradas, "venda registrada", "vendas registradas") : "Nenhuma venda registrada",
+      desfeitas ? plural(desfeitas, "cancelada", "canceladas") : ""
+    ].filter(Boolean).join(" · ");
+    mensagemHistorico.textContent = falhaCanceladas ? "Não foi possível carregar as vendas canceladas." : "";
     renderizarLista();
   } catch (erro) {
     console.error("Erro ao carregar vendas:", erro);

@@ -14,7 +14,10 @@
 
   // "grupo" é o filtro da lista: ativos, pausados, conferir ou outros.
   function classificar(anuncio, saldo) {
-    if (anuncio.pedidos?.length) return { texto: "Pedido para decidir", pilula: "warning", grupo: "conferir" };
+    if (anuncio.pedidos?.length) {
+      const espera = anuncio.pedidos.every(pedido => pedido.situacao === "aguardando_devolucao");
+      return { texto: espera ? "Aguardando devolução" : "Pedido para decidir", pilula: "warning", grupo: "conferir" };
+    }
     if (anuncio.estado !== "publicado") return { texto: "Sem confirmação", pilula: "warning", grupo: "conferir" };
     const situacao = anuncio.situacao;
     if (!situacao?.status) return { texto: "Sem leitura", pilula: "neutral", grupo: "conferir" };
