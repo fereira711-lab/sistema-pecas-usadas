@@ -584,15 +584,17 @@ function avisos({ pedido, envio = [200, { status: "ready_to_ship" }], reclamacao
   });
   const respostas = { "/orders/55": [200, pedido], "/shipments/900": envio, "/post-purchase/v1/claims/77": reclamacao, "/post-purchase/v2/claims/77/returns": devolucao };
   const buscar = async (url, opcoes) => {
-    const achada = respostas[new URL(url).pathname];
+    const resposta = respostas[new URL(url).pathname];
+    const achada = typeof resposta === "function" ? resposta() : resposta;
     return achada ? { status: achada[0], json: async () => achada[1] } : falso.buscar(url, opcoes);
   };
-  const contexto = { env: ENV, banco: falso.banco, buscar };
+  const esperas = [];
+  const contexto = { env: ENV, banco: falso.banco, buscar, esperar: async ms => { esperas.push(ms); } };
   const enviar = async (modulo, topic, resource) => {
     const aviso = await modulo.receberAviso({ ...contexto, corpo: { topic, resource, user_id: 3683311088, application_id: "app" } });
     return aviso && modulo.processarAviso(contexto, aviso);
   };
-  return { falso, registrados, devolucoes, enviar };
+  return { falso, registrados, devolucoes, esperas, enviar };
 }
 
 const PEDIDO = { id: 55, status: "cancelled", seller: { id: 3683311088 }, shipping: { id: 900 }, order_items: [{ item: { id: "MLB999" }, quantity: 1, unit_price: 100 }] };
@@ -688,4 +690,18 @@ test("entrada manual: avisa as pendências do pedido e só salva se a pessoa con
   pendentes = null;
   assert.equal(await confirmarEntradaManual(7), false);
   assert.match(perguntas[1], /Não foi possível conferir/);
+});
+
+test("leitura recusada por excesso (429): tenta de novo antes de deixar para a rotina", async () => {
+  const modulo = await importar("ml-notificacao.mjs");
+  const reclamacao = [200, { resource: "order", resource_id: 55 }];
+  const pago = { ...PEDIDO, status: "paid" };
+  let recusas = 1;
+  const passa = avisos({ pedido: pago, reclamacao, devolucao: () => recusas-- > 0 ? [429, {}] : [404, {}] });
+  assert.equal(await passa.enviar(modulo, "post_purchase", "/post-purchase/v1/claims/77"), true);
+  assert.deepEqual(passa.esperas, [1500]);
+
+  const insiste = avisos({ pedido: pago, reclamacao, devolucao: [429, {}] });
+  assert.equal(await insiste.enviar(modulo, "post_purchase", "/post-purchase/v1/claims/77"), false);
+  assert.deepEqual(insiste.esperas, [1500, 4000]);
 });

@@ -18,8 +18,11 @@ const ESPERA_MS = 4 * 60 * 1000;
 const PARADO_MS = 60 * 60 * 1000;
 const POR_RODADA = 10;
 const RELEITURAS = 5;
+// O Mercado Livre às vezes recusa uma leitura por excesso (429): espera um pouco antes de deixar para a rotina.
+const ESPERAS_429_MS = [1500, 4000];
 
 const iso = momento => new Date(momento).toISOString();
+const pausar = ms => new Promise(resolver => setTimeout(resolver, ms));
 
 // null = aviso que não é nosso: é aceito (para o Mercado Livre não repetir) e descartado.
 function lerAviso(env, corpo) {
@@ -47,12 +50,21 @@ async function relerAnuncio(contexto, pecaId) {
   if (resultado.corpo.historicoFalhou) throw new Error("O histórico não foi gravado.");
 }
 
-async function lerComToken({ env, banco, buscar, agora }) {
+async function lerComToken({ env, banco, buscar, agora, esperar = pausar }) {
   const conexao = await conexaoAtualizada({ env, banco, buscar, agora });
   if (!conexao || conexao.situacao !== "conectada" || conexao.ml_user_id !== CONTA_TESTE || !conexao.access_token) {
     throw new Error("Conta do Mercado Livre desconectada.");
   }
-  return (caminho, cabecalhos = {}) => chamar(buscar, caminho, { method: "GET", headers: { Authorization: `Bearer ${conexao.access_token}`, ...cabecalhos } });
+  return async (caminho, cabecalhos = {}) => {
+    const ler = () => chamar(buscar, caminho, { method: "GET", headers: { Authorization: `Bearer ${conexao.access_token}`, ...cabecalhos } });
+    let resposta = await ler();
+    for (const ms of ESPERAS_429_MS) {
+      if (resposta.status !== 429) break;
+      await esperar(ms);
+      resposta = await ler();
+    }
+    return resposta;
+  };
 }
 
 // O envio do pedido: situação e quando a peça saiu (null = ainda não saiu).
