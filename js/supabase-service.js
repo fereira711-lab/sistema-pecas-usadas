@@ -168,13 +168,11 @@
       ? peca.custoTotal
       : peca.custo;
 
+    // Quantidade, vendidas e situacao ficam de fora: quem grava sao o banco (entradas e vendas).
     return {
       origem_id: Number(peca.origemId),
       nome_peca: peca.nome,
       sku: peca.sku || null,
-      quantidade: Number(peca.quantidade || 0),
-      quantidade_vendida: Number(peca.quantidadeVendida || 0),
-      status: peca.status || "em_estoque",
       custo_total: Number(custoTotal || 0),
       custo: Number(custoTotal || 0),
       custo_atribuido: Number(custoTotal || 0),
