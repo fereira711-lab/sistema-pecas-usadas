@@ -69,6 +69,34 @@
     await carregar();
   }
 
+  const PENDENCIAS = {
+    aguardando_devolucao: "aguardando a devolução chegar",
+    cancelado: "cancelado, sem decisão sobre o estoque",
+    sem_estoque: "pago, sem baixa no estoque"
+  };
+
+  // Aviso antes de uma entrada manual: a unidade de um pedido pendente não pode entrar duas vezes.
+  function textoAntesDaEntrada(pedidos) {
+    if (!pedidos?.length) return "";
+    const linhas = pedidos.map(pedido => `• Pedido ${pedido.pedido_id} (${unidades(pedido.quantidade)}): ${PENDENCIAS[pedido.situacao]}.`);
+    const orientacao = [];
+    if (pedidos.some(aDecidir)) orientacao.push("Se a peça que você vai adicionar é a de um pedido cancelado ou devolvido, cancele aqui e use o botão do aviso no topo da página, para não contar duas vezes.");
+    if (pedidos.some(pedido => pedido.situacao === "sem_estoque")) orientacao.push("Há venda paga sem baixa: depois da entrada, registre essa venda.");
+    return ["Atenção: esta peça tem pendência no Mercado Livre.", "", ...linhas, "", ...orientacao, "", "Adicionar a entrada mesmo assim?"].join("\n");
+  }
+
+  // true = pode salvar. Se não der para conferir, a pessoa decide.
+  async function confirmarEntradaManual(pecaId) {
+    let aviso;
+    try {
+      aviso = textoAntesDaEntrada(await window.supabaseService.listarPedidosPendentes?.(pecaId));
+    } catch (erro) {
+      console.error("Erro ao conferir os pedidos do Mercado Livre:", erro);
+      aviso = "Não foi possível conferir as pendências do Mercado Livre. Adicionar a entrada mesmo assim?";
+    }
+    return !aviso || window.confirm(aviso);
+  }
+
   // Para as listas de vendas: a marca das vendas que ainda existem e as que foram desfeitas.
   function separarCanceladas(registros) {
     const marcas = new Map();
@@ -92,5 +120,5 @@
     return { marcas, desfeitas };
   }
 
-  window.mlPedidos = { mostrar, texto, separarCanceladas };
+  window.mlPedidos = { mostrar, texto, separarCanceladas, textoAntesDaEntrada, confirmarEntradaManual };
 })();

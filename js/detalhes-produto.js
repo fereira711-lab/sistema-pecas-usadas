@@ -881,6 +881,13 @@ async function salvarEntradaProduto(evento) {
 
   const botaoSalvar = formAdicionarEstoqueProduto.querySelector("button[type='submit']");
   botaoSalvar.disabled = true;
+
+  if (await window.mlPedidos?.confirmarEntradaManual(contextoProduto.produto.id) === false) {
+    botaoSalvar.disabled = false;
+    mostrarMensagemEntradaProduto("Entrada não adicionada. Confira a pendência no topo da página.", "warning");
+    return;
+  }
+
   mostrarMensagemEntradaProduto("Salvando entrada de estoque...", "success");
 
   try {
@@ -962,6 +969,15 @@ async function salvarEdicaoEntradaProduto(evento) {
 
   const botaoSalvar = formEditarEntradaProduto.querySelector("button[type='submit']");
   botaoSalvar.disabled = true;
+
+  // Só aumentar a quantidade é adicionar peça.
+  if (quantidadeTotal > Number(entradaAtual.quantidadeTotal || 0)
+    && await window.mlPedidos?.confirmarEntradaManual(contextoProduto.produto.id) === false) {
+    botaoSalvar.disabled = false;
+    mostrarMensagemEdicaoEntradaProduto("Edição não salva. Confira a pendência no topo da página.", "warning");
+    return;
+  }
+
   mostrarMensagemEdicaoEntradaProduto("Salvando edição da entrada...", "success");
 
   try {

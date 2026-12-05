@@ -578,7 +578,7 @@ function avisos({ pedido, envio = [200, { status: "ready_to_ship" }], reclamacao
     async marcarAviso() {},
     async registrarPedido(dados) { registrados.push(dados); },
     async registrarDevolucao(dados) { devolucoes.push(dados); espera = dados.p_aberta; },
-    async temDevolucaoPendente() { return espera; },
+    async temEstoqueADecidir() { return espera; },
     async lerPedidoPorEnvio(id) { return id === "900" ? "55" : null; },
     async lerAnuncioPorItem() { return { id: 3, peca_id: 7, item_id: "MLB999" }; }
   });
@@ -660,3 +660,32 @@ test("listas de vendas: a venda desfeita volta como cancelada; as outras ganham 
   assert.deepEqual([desfeitas.length, desfeitas[0].valorTotal, desfeitas[0].pedidoId], [1, 1500, "9"]);
 });
 
+
+test("entrada manual: avisa as pendências do pedido e só salva se a pessoa confirmar", async () => {
+  const vm = require("node:vm");
+  const fs = require("node:fs");
+  let pendentes = [];
+  const perguntas = [];
+  const contexto = {
+    console: { error() {} },
+    window: {
+      supabaseService: { listarPedidosPendentes: async () => { if (!pendentes) throw new Error("sem rede"); return pendentes; } },
+      confirm: texto => { perguntas.push(texto); return false; }
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "js", "ml-pedidos-tela.js"), "utf8"), contexto);
+  const { confirmarEntradaManual } = contexto.window.mlPedidos;
+
+  assert.equal(await confirmarEntradaManual(7), true);
+  assert.equal(perguntas.length, 0);
+
+  pendentes = [{ pedido_id: "11", quantidade: 1, situacao: "aguardando_devolucao" }, { pedido_id: "12", quantidade: 2, situacao: "sem_estoque" }];
+  assert.equal(await confirmarEntradaManual(7), false);
+  assert.match(perguntas[0], /Pedido 11 \(1 un\.\): aguardando a devolução/);
+  assert.match(perguntas[0], /contar duas vezes/);
+  assert.match(perguntas[0], /registre essa venda/);
+
+  pendentes = null;
+  assert.equal(await confirmarEntradaManual(7), false);
+  assert.match(perguntas[1], /Não foi possível conferir/);
+});

@@ -4,8 +4,8 @@
 // A leitura não altera nada; cada escrita é uma tentativa, sem repetir. A descrição só sai quando o
 // Mercado Livre confirma que o anúncio está sem ela. "sincronizar" deixa a quantidade igual ao estoque,
 // pausa com estoque zerado e reativa só o que parou por falta de estoque. Se o anúncio já teve venda no
-// Mercado Livre sem baixa no Pátio, aumentar exige o clique em "igualar". "segurar" (devolução a
-// caminho) só reduz a quantidade ou pausa. "editar" só muda o que
+// Mercado Livre sem baixa no Pátio, aumentar exige o clique em "igualar". "segurar" (estoque a
+// decidir) só reduz a quantidade ou pausa. "editar" só muda o que
 // a pessoa alterou, e recusa se o anúncio mudou no Mercado Livre depois da leitura que ela viu.
 // Nunca encerra nem apaga.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
@@ -242,7 +242,7 @@ export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId =
     }
   }
 
-  // Devolução a caminho: o Mercado Livre pode voltar a oferecer a unidade que ainda não chegou.
+  // Cancelamento sem decisão ou devolução a caminho: o Mercado Livre pode voltar a oferecer a unidade que ainda não voltou ao estoque.
   if (acao === "segurar" && texto(item.corpo.status) !== "closed") {
     const atual = texto(item.corpo.status);
     const anunciada = item.corpo.available_quantity;

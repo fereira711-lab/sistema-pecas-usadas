@@ -1,7 +1,7 @@
 // Avisos do Mercado Livre: gravar na chegada, processar depois e recuperar o que se perdeu.
 // Pedido pago dá baixa no estoque; cancelado ou com devolução só avisa, e quem decide se as unidades
-// voltam é uma pessoa (ml-pedidos.mjs). A única escrita no anúncio é enquanto uma devolução está a
-// caminho: a quantidade pode ser reduzida ou o anúncio pausado, nunca aumentada nem reativado.
+// voltam é uma pessoa (ml-pedidos.mjs). A única escrita no anúncio é enquanto essa decisão não vem
+// (cancelamento ou devolução): a quantidade pode ser reduzida ou o anúncio pausado, nunca aumentada nem reativado.
 // O endereço é público, então nada do aviso é aceito como verdade: o recurso é lido com a nossa autorização.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 import { consultarAnuncio } from "./ml-anuncio.mjs";
@@ -41,7 +41,7 @@ export async function receberAviso({ env, banco, corpo }) {
 }
 
 async function relerAnuncio(contexto, pecaId) {
-  const acao = await contexto.banco.temDevolucaoPendente?.(pecaId) ? "segurar" : "situacao";
+  const acao = await contexto.banco.temEstoqueADecidir?.(pecaId) ? "segurar" : "situacao";
   const resultado = await consultarAnuncio({ ...contexto, pedido: { pecaId, acao } });
   if (resultado.status !== 200) throw new Error(resultado.corpo?.erro || "Leitura do anúncio falhou.");
   if (resultado.corpo.historicoFalhou) throw new Error("O histórico não foi gravado.");
