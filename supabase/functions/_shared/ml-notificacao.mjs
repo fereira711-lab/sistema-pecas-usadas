@@ -1,7 +1,8 @@
 // Avisos do Mercado Livre: gravar na chegada, processar depois e recuperar o que se perdeu.
 // Pedido pago dá baixa no estoque; cancelado ou com devolução só avisa, e quem decide se as unidades
-// voltam é uma pessoa (ml-pedidos.mjs). A única escrita no anúncio é enquanto essa decisão não vem
-// (cancelamento ou devolução): a quantidade pode ser reduzida ou o anúncio pausado, nunca aumentada nem reativado.
+// voltam é uma pessoa (ml-pedidos.mjs). A escrita no anúncio só reduz a quantidade ou pausa, nunca aumenta
+// nem reativa: enquanto essa decisão não vem (cancelamento ou devolução) e, depois de uma venda, nos outros
+// anúncios da mesma peça.
 // O endereço é público, então nada do aviso é aceito como verdade: o recurso é lido com a nossa autorização.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 import { consultarAnuncio } from "./ml-anuncio.mjs";
@@ -43,9 +44,9 @@ export async function receberAviso({ env, banco, corpo }) {
   return aviso ? banco.guardarAviso(aviso) : null;
 }
 
-async function relerAnuncio(contexto, pecaId) {
-  const acao = await contexto.banco.temEstoqueADecidir?.(pecaId) ? "segurar" : "situacao";
-  const resultado = await consultarAnuncio({ ...contexto, pedido: { pecaId, acao } });
+async function relerAnuncio(contexto, { peca_id: pecaId, item_id: itemId }, acao = null) {
+  acao ??= await contexto.banco.temEstoqueADecidir?.(pecaId) ? "segurar" : "situacao";
+  const resultado = await consultarAnuncio({ ...contexto, pedido: { pecaId, itemId, acao } });
   if (resultado.status !== 200) throw new Error(resultado.corpo?.erro || "Leitura do anúncio falhou.");
   if (resultado.corpo.historicoFalhou) throw new Error("O histórico não foi gravado.");
 }
@@ -101,8 +102,17 @@ async function tratarPedido(contexto, ler, numero, devolucao = null) {
   if (!vendidos.length) return;
   await acompanharEstoque(banco, pedido, vendidos, await lerEnvio(ler, pedido, agora));
   if (devolucao) await banco.registrarDevolucao({ p_pedido_id: String(pedido.id), ...devolucao, p_pedido_cancelado: pedido.status === "cancelled" });
+  // Primeiro os outros anúncios da peça, para não venderem o que acabou de sair.
+  const itens = new Set(vendidos.map(registro => registro.item_id));
+  for (const pecaId of new Set(vendidos.map(registro => registro.peca_id))) {
+    for (const outro of (await banco.lerAnunciosDaPeca?.(pecaId)) || []) {
+      if (outro.estado === "publicado" && !itens.has(outro.item_id)) {
+        await relerAnuncio(contexto, { peca_id: pecaId, item_id: outro.item_id }, "segurar");
+      }
+    }
+  }
   // A venda muda quantidade e situação do anúncio.
-  for (const registro of vendidos) await relerAnuncio(contexto, registro.peca_id);
+  for (const registro of new Map(vendidos.map(linha => [linha.item_id, linha])).values()) await relerAnuncio(contexto, registro);
 }
 
 // Reclamação: só interessa a que tem devolução da peça. Formato conforme a documentação, ainda sem caso real.
@@ -127,7 +137,7 @@ async function tratar(contexto, aviso) {
   if (["items", "items_prices"].includes(aviso.topico)) {
     const itemId = aviso.recurso.match(/MLB\d+/)?.[0];
     const registro = itemId ? await banco.lerAnuncioPorItem(itemId) : null;
-    if (registro) await relerAnuncio(contexto, registro.peca_id);
+    if (registro) await relerAnuncio(contexto, registro);
     return;
   }
 
@@ -199,7 +209,7 @@ export async function rodarRotina({ env, banco, buscar, agora = Date.now() }) {
   // Garantia caso um aviso nunca chegue: relê o anúncio que está há uma hora sem leitura.
   for (const registro of await banco.anunciosParados(iso(agora - PARADO_MS), RELEITURAS)) {
     try {
-      await relerAnuncio(contexto, registro.peca_id);
+      await relerAnuncio(contexto, registro);
       feito.relidos += 1;
     } catch {
       feito.falhas += 1;

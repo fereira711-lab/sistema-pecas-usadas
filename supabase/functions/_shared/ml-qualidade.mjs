@@ -40,7 +40,7 @@ export function lerExperiencia(corpo) {
 export async function consultarQualidade({ env, banco, buscar, pedido, agora = Date.now() }) {
   const pecaId = Number(pedido?.pecaId);
   if (!Number.isInteger(pecaId) || pecaId <= 0) return falha(400, "Pedido inválido.");
-  const registro = await banco.lerAnuncioAtivo(pecaId);
+  const registro = await banco.lerAnuncioAtivo(pecaId, /^MLB\d+$/.test(String(pedido.itemId)) ? pedido.itemId : undefined);
   if (!registro || registro.estado !== "publicado" || !/^MLB\d+$/.test(String(registro.item_id))) {
     return falha(409, "Esta peça não tem anúncio publicado.");
   }

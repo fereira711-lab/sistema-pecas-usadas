@@ -16,13 +16,13 @@
     };
 
     try {
-      const anuncio = await window.supabaseService.buscarAnuncioDaPeca(pecaId);
-      if (!anuncio) { caixa.hidden = true; return; }
-      if (anuncio.estado !== "publicado") {
+      const anuncios = await window.supabaseService.listarAnunciosDaPeca(pecaId);
+      if (!anuncios.length) { caixa.hidden = true; return; }
+      if (!anuncios.some(anuncio => anuncio.estado === "publicado")) {
         mostrar("warning", "Esta peça tem um envio sem confirmação. Confira no Mercado Livre.", link);
         return;
       }
-      mostrar("neutral", "Ajustando o anúncio…", "");
+      mostrar("neutral", anuncios.length > 1 ? "Ajustando os anúncios…" : "Ajustando o anúncio…", "");
       const resposta = acao === "igualar"
         ? await window.mlAnuncios.executar(pecaId, acao)
         : await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId, acao });
@@ -42,10 +42,10 @@
   async function atalhos(pecaId) {
     const caixa = document.getElementById("avisoAnuncio");
     if (!caixa) return;
-    let anuncio, saldo;
+    let anuncios, saldo;
     try {
-      anuncio = await window.supabaseService.buscarAnuncioDaPeca(pecaId);
-      if (!anuncio) { caixa.hidden = true; return; }
+      anuncios = await window.supabaseService.listarAnunciosDaPeca(pecaId);
+      if (!anuncios.length) { caixa.hidden = true; return; }
       const entradas = await window.supabaseService.listarEntradasEstoque();
       saldo = window.supabaseService.calcularSaldoPeca({ id: pecaId }, entradas || []).quantidadeDisponivel;
     } catch (erro) {
@@ -53,26 +53,37 @@
       caixa.hidden = true;
       return;
     }
-    if (anuncio.estado !== "publicado") { desenharAtalhos(caixa, pecaId, anuncio, saldo); return; }
+    if (!anuncios.some(anuncio => anuncio.estado === "publicado")) { desenharAtalhos(caixa, pecaId, anuncios, saldo); return; }
 
-    desenharAtalhos(caixa, pecaId, anuncio, saldo, "Ajustando o anúncio…");
+    desenharAtalhos(caixa, pecaId, anuncios, saldo, anuncios.length > 1 ? "Ajustando os anúncios…" : "Ajustando o anúncio…");
     try {
       const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId, acao: "sincronizar" });
-      anuncio.situacao = resposta.situacao;
-      desenharAtalhos(caixa, pecaId, anuncio, saldo, resposta.aviso || "");
+      window.mlAnuncios.aplicar(anuncios.map(anuncio => Object.assign(anuncio, { peca_id: pecaId })), pecaId, resposta);
+      desenharAtalhos(caixa, pecaId, anuncios, saldo, resposta.aviso || "");
     } catch (erro) {
       console.error("Erro ao ajustar o anúncio da peça:", erro);
-      desenharAtalhos(caixa, pecaId, anuncio, saldo, `O anúncio pode estar com o estoque antigo. ${erro.message || "Não foi possível ajustar."}`);
+      desenharAtalhos(caixa, pecaId, anuncios, saldo, `O anúncio pode estar com o estoque antigo. ${erro.message || "Não foi possível ajustar."}`);
     }
   }
 
   let atual = null;
 
-  function desenharAtalhos(caixa, pecaId, anuncio, saldo, texto = "") {
-    const situacao = window.mlAnuncios.classificar(anuncio, saldo);
-    caixa.innerHTML = `<p><span class="pill pill--${situacao.pilula}">Mercado Livre: ${escapar(situacao.texto)}</span> ${window.mlAnuncios.marcas(anuncio)}</p><p class="acoes-anuncio">${window.mlAnuncios.botoes(anuncio, pecaId, saldo, { pausar: false, abrir: "Abrir anúncio" })}</p><p role="status" data-recado>${escapar(texto)}</p>`;
+  function desenharAtalhos(caixa, pecaId, anuncios, saldo, texto = "") {
+    const { classificar, marcas, botoes, resumo, endereco } = window.mlAnuncios;
+    const [anuncio] = anuncios;
+    const varios = anuncios.length > 1;
+    const situacao = classificar(anuncio, saldo);
+    const criar = anuncios.every(item => item.estado === "publicado")
+      ? `<a class="btn btn--quiet btn--compact" href="anunciar.html?pecaId=${Number(pecaId)}&outro=1">Criar outro anúncio</a>` : "";
+    const cabeca = varios
+      ? `<span class="pill pill--neutral">Mercado Livre: ${escapar(resumo(anuncios, saldo))}</span>`
+      : `<span class="pill pill--${situacao.pilula}">Mercado Livre: ${escapar(situacao.texto)}</span> ${marcas(anuncio)}`;
+    const acoes = varios
+      ? `<a class="btn btn--secondary btn--compact" href="${endereco(pecaId)}">Ver anúncios (${anuncios.length})</a>`
+      : botoes(anuncio, pecaId, saldo, { pausar: false, abrir: "Abrir anúncio" });
+    caixa.innerHTML = `<p>${cabeca}</p><p class="acoes-anuncio">${acoes}${criar}</p><p role="status" data-recado>${escapar(texto)}</p>`;
     caixa.hidden = false;
-    atual = { caixa, anuncio, saldo };
+    atual = { caixa, anuncios, saldo };
   }
 
   const recado = texto => {
@@ -83,8 +94,8 @@
   window.mlAnuncios?.ligar(document.getElementById("avisoAnuncio"), {
     avisar: recado,
     concluir(pecaId, resposta) {
-      atual.anuncio.situacao = resposta.situacao;
-      desenharAtalhos(atual.caixa, pecaId, atual.anuncio, atual.saldo);
+      atual.anuncios[0].situacao = resposta.situacao;
+      desenharAtalhos(atual.caixa, pecaId, atual.anuncios, atual.saldo);
     }
   });
 

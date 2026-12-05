@@ -350,7 +350,7 @@ function descreverGrupoAtencao(grupo, dados) {
         titulo: `${plural(quantidade, "pedido", "pedidos")} do Mercado Livre para decidir`,
         detalhe: quantidade === 1 ? nomePeca(pecaPorId(itens[0].peca_id)) : "Cancelamento, devolução ou venda sem estoque",
         acao: "Decidir",
-        href: quantidade === 1 ? `paginas/anuncio.html?pecaId=${encodeURIComponent(itens[0].peca_id)}` : `paginas/alertas.html#${grupo.tipo}`
+        href: quantidade === 1 ? `paginas/anuncio.html?pecaId=${encodeURIComponent(itens[0].peca_id)}${itens[0].item_id ? `&item=${encodeURIComponent(itens[0].item_id)}` : ""}` : `paginas/alertas.html#${grupo.tipo}`
       };
     case "venda-mercado-livre":
     case "anuncio-mudou": {
@@ -364,7 +364,7 @@ function descreverGrupoAtencao(grupo, dados) {
           ? nomePeca(pecaPorId(primeiro.pecaId))
           : venda ? "Vendas e cancelamentos recebidos" : "Alterações feitas no Mercado Livre",
         acao: "Ver histórico",
-        href: quantidade === 1 ? `paginas/anuncio.html?pecaId=${encodeURIComponent(primeiro.pecaId)}&aba=historico` : `paginas/alertas.html#${grupo.tipo}`
+        href: quantidade === 1 ? `paginas/anuncio.html?pecaId=${encodeURIComponent(primeiro.pecaId)}${primeiro.linhas?.[0]?.item_id ? `&item=${encodeURIComponent(primeiro.linhas[0].item_id)}` : ""}&aba=historico` : `paginas/alertas.html#${grupo.tipo}`
       };
     }
     default:

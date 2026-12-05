@@ -15,10 +15,13 @@
   // Junta cada anúncio com a peça e o saldo dela.
   function montarLinhas(anuncios, pecas, entradas) {
     return anuncios.map(anuncio => {
+      const irmaos = anuncios.filter(item => Number(item.peca_id) === Number(anuncio.peca_id));
       const peca = pecas.find(item => Number(item.id) === Number(anuncio.peca_id)) || { id: anuncio.peca_id };
       return {
         anuncio,
         peca,
+        posicao: irmaos.indexOf(anuncio) + 1,
+        total: irmaos.length,
         nome: peca.nome || `Peça ${anuncio.peca_id}`,
         sku: peca.sku || "",
         saldo: window.supabaseService.calcularSaldoPeca(peca, entradas).quantidadeDisponivel
@@ -34,7 +37,7 @@
       .map(campo => coluna(campo.coluna || campo.nome, campo.numero)).join("")}<th scope="col"><span class="sr-only">Ações</span></th></tr>`;
   }
 
-  function desenharLinha({ anuncio, peca, nome, sku, saldo }, escolha) {
+  function desenharLinha({ anuncio, peca, nome, sku, saldo, posicao, total }, escolha) {
     const campos = window.mlCamposAnuncio;
     const { escapar, classificar, botoes, marcas } = window.mlAnuncios;
     const situacao = classificar(anuncio, saldo);
@@ -49,7 +52,7 @@
     }).join("");
     const miniatura = escolha.includes("foto") ? `<span class="thumb">${campos.foto(peca)}</span>` : "";
     return `<tr>
-      <td data-label="Peça"><div class="item-cell">${miniatura}<div class="item-cell__text"><a class="item-cell__name" href="detalhes-produto.html?pecaId=${id}">${escapar(campos.titulo(anuncio, { ...peca, nome }))}</a><span class="item-cell__meta mono">${escapar([sku || "Sem SKU", anuncio.item_id].filter(Boolean).join(" · "))}</span>${escolha.includes("situacao") || !marcado ? "" : `<span>${marcado}</span>`}</div></div></td>
+      <td data-label="Peça"><div class="item-cell">${miniatura}<div class="item-cell__text"><a class="item-cell__name" href="detalhes-produto.html?pecaId=${id}">${escapar(campos.titulo(anuncio, { ...peca, nome }))}</a><span class="item-cell__meta mono">${escapar([sku || "Sem SKU", anuncio.item_id].filter(Boolean).join(" · "))}</span>${total > 1 ? `<span class="field__hint">${posicao} de ${total} anúncios desta peça</span>` : ""}${escolha.includes("situacao") || !marcado ? "" : `<span>${marcado}</span>`}</div></div></td>
       <td class="num" data-label="Estoque">${saldo}</td>
       ${celulas}
       <td class="cell-acoes"><span class="row-actions">${botoes(anuncio, id, saldo)}</span></td>
@@ -96,7 +99,7 @@
     for (const [indice, linha] of publicados.entries()) {
       avisar(`Atualizando ${indice + 1} de ${publicados.length}…`);
       try {
-        const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: Number(linha.anuncio.peca_id), acao: "situacao" });
+        const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: Number(linha.anuncio.peca_id), acao: "situacao", ...(linha.anuncio.item_id ? { itemId: linha.anuncio.item_id } : {}) });
         linha.anuncio.situacao = resposta.situacao;
         desenhar();
       } catch (erro) {
@@ -115,7 +118,7 @@
     try {
       const pedidos = await window.supabaseService.listarPedidosPendentes?.();
       linhas.forEach(linha => {
-        linha.anuncio.pedidos = (pedidos || []).filter(item => Number(item.peca_id) === Number(linha.anuncio.peca_id));
+        linha.anuncio.pedidos = window.mlAnuncios.doAnuncio(pedidos, linha.anuncio);
       });
       desenhar();
     } catch (erro) {
@@ -128,7 +131,7 @@
     try {
       const novidades = await window.supabaseService.listarNovidadesAnuncios();
       linhas.forEach(linha => {
-        linha.anuncio.novidades = (novidades || []).filter(item => Number(item.peca_id) === Number(linha.anuncio.peca_id));
+        linha.anuncio.novidades = window.mlAnuncios.doAnuncio(novidades, linha.anuncio);
       });
       desenhar();
     } catch (erro) {
@@ -167,9 +170,8 @@
   });
   window.mlAnuncios.ligar(el("tabelaAnuncios"), {
     avisar,
-    concluir(pecaId, resposta) {
-      linhas.filter(linha => Number(linha.anuncio.peca_id) === pecaId)
-        .forEach(linha => { linha.anuncio.situacao = resposta.situacao; });
+    concluir(pecaId, resposta, itemId) {
+      window.mlAnuncios.aplicar(linhas.map(linha => linha.anuncio), pecaId, resposta, itemId);
       desenhar();
     }
   });

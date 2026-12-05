@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/base.css?v=16">
-  <link rel="stylesheet" href="../css/ml-anuncios.css?v=7">
+  <link rel="stylesheet" href="../css/ml-anuncios.css?v=9">
   <link rel="stylesheet" href="../css/ml-veiculos.css?v=2">
 </head>
 <body data-auth="protected" class="auth-checking ui-v2">
@@ -35,6 +35,12 @@
     </section>
 
     <div id="conteudoAnuncio" hidden>
+      <section class="card" id="avisoRepetido" aria-label="Anúncios que a peça já tem" hidden>
+        <p><span class="pill pill--warning" id="tituloRepetido"></span></p>
+        <p id="listaRepetido"></p>
+        <p class="field__hint">O Mercado Livre pode remover anúncios repetidos com as mesmas condições de venda. Com pouco estoque em vários anúncios, pode haver venda em dois antes do ajuste.</p>
+      </section>
+
       <section class="card" aria-labelledby="tituloDadosAnuncio">
         <h2 class="card__title" id="tituloDadosAnuncio">Dados do anúncio</h2>
         <div class="field-grid">
@@ -200,11 +206,11 @@
   <script src="../js/supabase-config.js?v=6"></script>
   <script src="../js/auth.js?v=6"></script>
   <script src="../js/moeda-utils.js?v=2"></script>
-  <script src="../js/supabase-service.js?v=48"></script>
+  <script src="../js/supabase-service.js?v=49"></script>
   <script src="../js/ml-anuncio-regras.js?v=8"></script>
   <script src="../js/ml-veiculos.js?v=2"></script>
   <script src="../js/ml-campos-categoria.js?v=3"></script>
-  <script src="../js/anunciar.js?v=16"></script>
+  <script src="../js/anunciar.js?v=17"></script>
   <script src="../js/sidebar.js?v=19"></script>
 </body>
 </html>

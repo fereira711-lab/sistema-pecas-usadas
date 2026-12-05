@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prévia · Vários anúncios · Pátio Peças</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/base.css?v=16">
+  <link rel="stylesheet" href="../css/ml-anuncios.css?v=8">
+  <link rel="stylesheet" href="anuncios-varios-ui-preview.css">
+</head>
+<body class="ui-v2">
+  <main class="page">
+    <p class="pill pill--warning">Prévia com dados inventados: nada é enviado ao Mercado Livre</p>
+
+    <h2 class="previa__titulo">1. Tela do anúncio</h2>
+    <section class="card irmaos" aria-label="Anúncios desta peça">
+      <span class="field__label">Anúncios desta peça (3)</span>
+      <span class="irmaos__lista">
+        <a class="irmaos__item" href="#" aria-current="true"><strong>Premium · R$ 1.600,00</strong><span><span class="pill pill--success">Ativo</span> <span class="mono">MLB5648548089</span></span></a>
+        <a class="irmaos__item" href="#"><strong>Clássico · R$ 1.500,00</strong><span><span class="pill pill--success">Ativo</span> <span class="mono">MLB5650000001</span></span></a>
+        <a class="irmaos__item" href="#"><strong>Clássico · R$ 1.550,00</strong><span><span class="pill pill--neutral">Pausado</span> <span class="mono">MLB5650000002</span></span></a>
+      </span>
+      <a class="btn btn--secondary btn--compact" href="#">Criar outro anúncio</a>
+    </section>
+    <section class="card faixa" aria-label="Resumo do anúncio">
+      <span class="thumb faixa__foto"></span>
+      <div class="faixa__texto">
+        <h3 class="faixa__titulo">Teste - Cabeçote Onix Prisma Cobalt 1.4</h3>
+        <p class="faixa__dados"><span class="mono">MLB5648548089 · P-000001</span> <span class="pill pill--success">Ativo</span> <strong>R$ 1.600,00</strong> · Premium · 2 em estoque · 2 neste anúncio</p>
+      </div>
+      <p class="faixa__acoes">
+        <button type="button" class="btn btn--secondary btn--compact">Atualizar situação</button>
+        <button type="button" class="btn btn--secondary btn--compact">Pausar anúncio</button>
+        <button type="button" class="btn btn--quiet btn--compact">Ver no Mercado Livre</button>
+        <button type="button" class="btn btn--quiet btn--compact">Ver peça</button>
+      </p>
+    </section>
+
+    <h2 class="previa__titulo">2. Lista de anúncios (uma linha por anúncio)</h2>
+    <section class="card card--table">
+      <div class="table-wrap">
+        <table class="data-table data-table--responsive tabela-anuncios">
+          <thead><tr><th>Peça</th><th class="num">Estoque</th><th class="num">Preço</th><th>Tipo</th><th>Situação</th><th><span class="sr-only">Ações</span></th></tr></thead>
+          <tbody>
+            <tr>
+              <td data-label="Peça"><div class="item-cell"><span class="thumb"></span><div class="item-cell__text"><a class="item-cell__name" href="#">Teste - Cabeçote Onix Prisma Cobalt 1.4</a><span class="item-cell__meta mono">P-000001 · MLB5648548089</span><span class="field__hint">1 de 3 anúncios desta peça</span></div></div></td>
+              <td class="num" data-label="Estoque">2</td><td class="num" data-label="Preço">R$ 1.600,00</td><td data-label="Tipo">Premium</td>
+              <td data-label="Situação"><span class="pill pill--success">Ativo</span></td>
+              <td class="cell-acoes"><span class="row-actions"><button type="button" class="btn btn--secondary btn--compact">Atualizar</button><button type="button" class="btn btn--secondary btn--compact">Pausar</button><a class="btn btn--quiet btn--compact" href="#">Abrir</a></span></td>
+            </tr>
+            <tr>
+              <td data-label="Peça"><div class="item-cell"><span class="thumb"></span><div class="item-cell__text"><a class="item-cell__name" href="#">Teste - Cabeçote Onix 1.4 original</a><span class="item-cell__meta mono">P-000001 · MLB5650000001</span><span class="field__hint">2 de 3 anúncios desta peça</span></div></div></td>
+              <td class="num" data-label="Estoque">2</td><td class="num" data-label="Preço">R$ 1.500,00</td><td data-label="Tipo">Clássico</td>
+              <td data-label="Situação"><span class="pill pill--success">Ativo</span></td>
+              <td class="cell-acoes"><span class="row-actions"><button type="button" class="btn btn--secondary btn--compact">Atualizar</button><button type="button" class="btn btn--secondary btn--compact">Pausar</button><a class="btn btn--quiet btn--compact" href="#">Abrir</a></span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <h2 class="previa__titulo">3. Detalhes da peça e entrada de estoque</h2>
+    <section class="card">
+      <p><span class="pill pill--success">Mercado Livre: 2 ativos · 1 pausado</span></p>
+      <p class="acoes-anuncio"><a class="btn btn--secondary btn--compact" href="#">Ver anúncios (3)</a><a class="btn btn--quiet btn--compact" href="#">Criar outro anúncio</a></p>
+    </section>
+
+    <h2 class="previa__titulo">4. Postagem de mais um anúncio</h2>
+    <section class="card">
+      <p><span class="pill pill--warning">Já existem 3 anúncios desta peça</span></p>
+      <p>Premium R$ 1.600,00 · Clássico R$ 1.500,00 · Clássico R$ 1.550,00 (pausado)</p>
+      <p class="field__hint">O Mercado Livre pode remover anúncios repetidos com as mesmas condições de venda. Com pouco estoque em vários anúncios, pode haver venda em dois antes do ajuste.</p>
+    </section>
+  </main>
+</body>
+</html>

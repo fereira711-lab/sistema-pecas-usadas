@@ -109,7 +109,7 @@
     desenhar();
     saida.textContent = "Enviando ao Mercado Livre…";
     try {
-      const resposta = await window.supabaseService.chamarFuncao("ml-compatibilidade", { pecaId: pecaId(), ...pedido.dados });
+      const resposta = await window.supabaseService.chamarFuncao("ml-compatibilidade", { pecaId: pecaId(), ...window.mlAnuncios?.alvo?.(), ...pedido.dados });
       ocupado = false;
       if (resposta.lista) mostrar(resposta.lista, resposta.detalhada, resposta.alteracao !== "aceita");
       saida.innerHTML = resultado(resposta);
@@ -152,7 +152,7 @@
     el("botaoCopiarAnuncio").disabled = true;
     saida.textContent = aviso;
     try {
-      return await window.supabaseService.chamarFuncao("ml-compatibilidade", { pecaId: pecaId(), ...dados });
+      return await window.supabaseService.chamarFuncao("ml-compatibilidade", { pecaId: pecaId(), ...window.mlAnuncios?.alvo?.(), ...dados });
     } catch (erro) {
       console.error("Erro ao copiar veículos:", erro);
       saida.textContent = erro.message || "Não foi possível concluir.";

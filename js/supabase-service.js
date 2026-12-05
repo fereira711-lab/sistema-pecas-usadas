@@ -1462,20 +1462,20 @@
     throw new Error(detalhe?.erro || "Não foi possível falar com o servidor.");
   }
 
-  const CAMPOS_ANUNCIO = "peca_id, estado, item_id, link, tipo:enviado->anuncio->>listing_type_id, termos:enviado->anuncio->sale_terms, situacao:resposta->situacao, criado_em";
+  const CAMPOS_ANUNCIO = "id, peca_id, estado, item_id, link, tipo:enviado->anuncio->>listing_type_id, termos:enviado->anuncio->sale_terms, situacao:resposta->situacao, criado_em";
 
-  // Envio ativo da peça no Mercado Livre (publicado ou aguardando conferência). Só leitura.
-  async function buscarAnuncioDaPeca(pecaId) {
+  // Anúncios da peça no Mercado Livre (publicados ou aguardando conferência), o mais novo primeiro. Só leitura.
+  async function listarAnunciosDaPeca(pecaId) {
     const cliente = obterCliente();
-    if (!cliente) return null;
+    if (!cliente) return [];
 
     const { data, error } = await cliente.from("ml_anuncios")
       .select(CAMPOS_ANUNCIO)
       .eq("peca_id", pecaId)
       .in("estado", ["enviando", "publicado", "sem_resposta"])
-      .maybeSingle();
+      .order("criado_em", { ascending: false });
     if (error) throw error;
-    return data;
+    return data || [];
   }
 
   // Todos os envios ativos, o mais novo primeiro. Só leitura.
@@ -1612,7 +1612,7 @@
     definirPrecoPeca,
     definirEmbalagemPeca,
     salvarFichaAnuncio,
-    buscarAnuncioDaPeca,
+    listarAnunciosDaPeca,
     listarAnuncios,
     listarHistoricoAnuncio,
     listarNovidadesAnuncios,

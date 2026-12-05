@@ -102,7 +102,7 @@
     botaoEnviar.disabled = true;
     saida.textContent = acao === "enviar" ? "Enviando ao Mercado Livre…" : "Conferindo…";
     try {
-      mostrarResposta(await window.supabaseService.chamarFuncao("ml-compatibilidade", { pecaId: pecaId(), acao, ...extra }));
+      mostrarResposta(await window.supabaseService.chamarFuncao("ml-compatibilidade", { pecaId: pecaId(), ...window.mlAnuncios?.alvo?.(), acao, ...extra }));
     } catch (erro) {
       console.error("Erro nos veículos do anúncio:", erro);
       pendentes = 0;

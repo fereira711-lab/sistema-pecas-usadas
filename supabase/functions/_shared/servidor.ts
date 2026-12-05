@@ -68,12 +68,15 @@ export const banco = {
       return [[anuncio.item_id, { nome: peca.nome_peca, preco: Number(peca.preco_sugerido ?? 0), condicao: peca.condicao ?? "", compatibilidade: peca.compatibilidade ?? "", saldo }]];
     }));
   },
-  async lerAnuncioAtivo(pecaId: number) {
+  async lerAnunciosDaPeca(pecaId: number) {
     return conferir(await cliente.from("ml_anuncios")
       .select("id, estado, item_id, enviado, resposta")
       .eq("peca_id", pecaId)
       .in("estado", ["enviando", "publicado", "sem_resposta"])
-      .maybeSingle());
+      .order("criado_em")) ?? [];
+  },
+  async lerAnuncioAtivo(pecaId: number, itemId?: string) {
+    return oAnuncio(await this.lerAnunciosDaPeca(pecaId), itemId);
   },
   async lerAnuncioPorItem(itemId: string) {
     return conferir(await cliente.from("ml_anuncios")
@@ -85,7 +88,7 @@ export const banco = {
   // Anúncios publicados há mais tempo sem leitura.
   async anunciosParados(antesDe: string, limite: number) {
     return conferir(await cliente.from("ml_anuncios")
-      .select("peca_id")
+      .select("peca_id, item_id")
       .eq("estado", "publicado")
       .lt("atualizado_em", antesDe)
       .order("atualizado_em")
@@ -141,12 +144,11 @@ export const banco = {
       .order("recebido_em")
       .limit(limite)) ?? [];
   },
-  async lerEnvioDeVeiculos(pecaId: number) {
-    return conferir(await cliente.from("ml_anuncios")
+  async lerEnvioDeVeiculos(pecaId: number, itemId?: string) {
+    return oAnuncio(conferir(await cliente.from("ml_anuncios")
       .select("id, estado, item_id, resposta, veiculos")
       .eq("peca_id", pecaId)
-      .in("estado", ["enviando", "publicado", "sem_resposta"])
-      .maybeSingle());
+      .in("estado", ["enviando", "publicado", "sem_resposta"])) ?? [], itemId);
   },
   async lerVeiculosDaPeca(pecaId: number) {
     const peca = conferir(await cliente.from("pecas").select("ml_ficha").eq("id", pecaId).maybeSingle());
@@ -161,7 +163,7 @@ export const banco = {
       .select("id"));
     return (linhas ?? []).length === 1;
   },
-  // null = já existe um envio ativo desta peça (índice único).
+  // null = já existe um envio desta peça em andamento ou sem confirmação (índice único).
   async reservarAnuncio(registro: Record<string, unknown>) {
     const resultado = await cliente.from("ml_anuncios").insert(registro).select("id").single();
     if ((resultado.error as { code?: string } | null)?.code === "23505") return null;
@@ -175,6 +177,14 @@ export const banco = {
     conferir(await cliente.from("ml_conexao").update(mudanca).eq("id", 1).eq("refresh_token", refreshAtual));
   }
 };
+
+// O anúncio pedido. Sem código, só quando não há dúvida: um publicado, ou um único envio.
+function oAnuncio<T extends { estado: string; item_id: string | null }>(linhas: T[], itemId?: string): T | null {
+  if (itemId) return linhas.find(linha => linha.item_id === itemId) ?? null;
+  const publicados = linhas.filter(linha => linha.estado === "publicado");
+  const candidatos = publicados.length ? publicados : linhas;
+  return candidatos.length === 1 ? candidatos[0] : null;
+}
 
 export function cabecalhosCors(pedido: Request): Record<string, string> {
   const origem = pedido.headers.get("origin") ?? "";

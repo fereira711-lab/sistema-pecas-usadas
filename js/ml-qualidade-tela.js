@@ -33,10 +33,10 @@
     el("qualidadeAnuncio").hidden = false;
   }
 
-  function mostrar(pecaId) {
+  function mostrar(pecaId, itemId) {
     consulta ??= (async () => {
       try {
-        desenhar(await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId, acao: "qualidade" }));
+        desenhar(await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId, acao: "qualidade", ...(itemId ? { itemId } : {}) }));
       } catch (erro) {
         console.error("Erro ao consultar a qualidade do anúncio:", erro);
       } finally {

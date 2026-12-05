@@ -7,6 +7,8 @@
   let peca = null;
   let saldo = 0;
   let anuncio = null;
+  // Todos os anúncios da peça; "anuncio" é o aberto na tela.
+  let anuncios = [];
   // Preço e descrição como o Mercado Livre devolveu na última leitura.
   let lido = null;
   // Uma leitura por vez: abrir a tela e a aba Editar usam a mesma.
@@ -19,7 +21,22 @@
     el("mensagemAnuncio").className = `page-message${tipo ? ` page-message--${tipo}` : ""}`;
   }
 
+  // Troca entre os anúncios da peça e criação de mais um.
+  function desenharIrmaos() {
+    const { escapar, classificar, endereco, nomeDoTipo } = window.mlAnuncios;
+    const itens = anuncios.map(item => {
+      const situacao = classificar(item, saldo);
+      const dados = [nomeDoTipo(item.situacao?.tipo || item.tipo), window.mlCamposAnuncio.texto("preco", item, peca)].join(" · ");
+      return `<a class="irmaos__item" href="${endereco(peca.id, item.item_id)}"${item === anuncio ? ' aria-current="true"' : ""}><strong>${escapar(dados)}</strong><span><span class="pill pill--${situacao.pilula}">${escapar(situacao.texto)}</span> <span class="mono">${escapar(item.item_id || "Sem confirmação")}</span></span></a>`;
+    }).join("");
+    const livre = anuncios.every(item => item.estado === "publicado");
+    el("irmaosAnuncio").innerHTML = `<span class="field__label">Anúncios desta peça (${anuncios.length})</span><span class="irmaos__lista">${itens}</span>${livre
+      ? `<a class="btn btn--secondary btn--compact" href="anunciar.html?pecaId=${Number(peca.id)}&outro=1">Criar outro anúncio</a>`
+      : '<span class="field__hint">Confira o envio sem confirmação antes de criar outro.</span>'}`;
+  }
+
   function mostrar() {
+    desenharIrmaos();
     const publicado = anuncio.estado === "publicado";
     const situacao = window.mlAnuncios.classificar(anuncio, saldo);
     const pode = window.mlAnuncios.acoesPossiveis(anuncio, saldo);
@@ -83,7 +100,7 @@
     botoes.forEach(botao => { botao.disabled = true; });
     avisar("Consultando o Mercado Livre…");
     try {
-      const resposta = await window.mlAnuncios.executar(peca.id, acao);
+      const resposta = await window.mlAnuncios.executar(peca.id, acao, anuncio.item_id);
       if (!resposta) { avisar(""); return; }
       anuncio.situacao = resposta.situacao;
       const sucesso = resposta.ok !== false && !resposta.historicoFalhou;
@@ -119,12 +136,14 @@
       const longo = textos
         ? `<details class="historico-texto"><summary>Ver o antes e o depois</summary><strong>Antes</strong><p>${escapar(textos.antes)}</p><strong>Depois</strong><p>${escapar(textos.depois)}</p></details>`
         : "";
-      return { quando: linha.ocorrido_em, hora: dataHora(linha.ocorrido_em), nota: origemDaHora(linha), lugar, texto, longo, nova: eNovidade(linha) };
+      const qual = anuncios.length > 1 ? linha.item_id : "";
+      return { quando: linha.ocorrido_em, hora: dataHora(linha.ocorrido_em), nota: [origemDaHora(linha), qual].filter(Boolean).join(" · "), lugar, texto, longo, nova: eNovidade(linha) };
     });
     // A publicação vem do próprio envio.
-    if (anuncio.estado === "publicado" && anuncio.criado_em) {
-      linhas.push({ quando: anuncio.criado_em, hora: dataHora(anuncio.criado_em), nota: "", lugar: { texto: "No Pátio", pilula: "neutral" }, texto: "Anúncio publicado", longo: "", nova: false });
+    for (const item of anuncios.filter(linha => linha.estado === "publicado" && linha.criado_em)) {
+      linhas.push({ quando: item.criado_em, hora: dataHora(item.criado_em), nota: anuncios.length > 1 ? item.item_id : "", lugar: { texto: "No Pátio", pilula: "neutral" }, texto: "Anúncio publicado", longo: "", nova: false });
     }
+    linhas.sort((a, b) => Date.parse(b.quando) - Date.parse(a.quando));
     el("linhasHistorico").innerHTML = linhas.map(linha => `<tr>
       <td data-label="Quando"><div class="item-cell__text"><span class="cell-nowrap">${escapar(linha.hora)}</span><span class="item-cell__meta">${escapar(linha.nota)}</span></div></td>
       <td data-label="Onde"><span class="pill pill--${linha.lugar.pilula}">${escapar(linha.lugar.texto)}</span>${linha.nova ? ' <span class="pill pill--warning">Novo</span>' : ""}</td>
@@ -223,13 +242,13 @@
       // O recado da postagem continua na tela enquanto a leitura acontece.
       if (!recado) avisar("Atualizando pelo Mercado Livre…");
       try {
-        const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "situacao" });
+        const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, ...window.mlAnuncios.alvo(), acao: "situacao" });
         anuncio.situacao = resposta.situacao;
         preencherEdicao(resposta, forcar ? window.mlEditarAnuncio.TODAS : []);
         mostrar();
         if (!recado) avisar(comHistorico(resposta, ""));
         carregarHistorico();
-        window.mlQualidade.mostrar(peca.id);
+        window.mlQualidade.mostrar(peca.id, anuncio.item_id);
       } catch (erro) {
         console.error("Erro ao atualizar o anúncio:", erro);
         avisar(`${erro.message || "Não foi possível ler o anúncio."} A tela mostra a última leitura.`);
@@ -246,7 +265,7 @@
   async function salvarParte(parte, mudancas, conferido) {
     avisar("Enviando ao Mercado Livre…");
     try {
-      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "editar", ...mudancas, conferido });
+      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, ...window.mlAnuncios.alvo(), acao: "editar", ...mudancas, conferido });
       anuncio.situacao = resposta.situacao;
       const deuCerto = resposta.ok !== false && !resposta.historicoFalhou;
       // Se algo falhou, o que a pessoa escolheu continua na tela; "Ler de novo" traz o atual.
@@ -254,7 +273,7 @@
       mostrar();
       avisar(comHistorico(resposta, resposta.aviso || "Anúncio atualizado."), deuCerto ? "success" : "");
       carregarHistorico();
-      window.mlQualidade.mostrar(peca.id);
+      window.mlQualidade.mostrar(peca.id, anuncio.item_id);
     } catch (erro) {
       console.error("Erro ao editar o anúncio:", erro);
       avisar(erro.message || "Não foi possível salvar. Clique em Ler de novo antes de tentar outra vez.");
@@ -279,7 +298,7 @@
     el("botaoSalvarEdicao").disabled = true;
     avisar("Enviando ao Mercado Livre…");
     try {
-      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, acao: "editar", ...mudancas, ...venda?.mudancas, conferido: { ...lido, ...venda?.conferido } });
+      const resposta = await window.supabaseService.chamarFuncao("ml-anuncio", { pecaId: peca.id, ...window.mlAnuncios.alvo(), acao: "editar", ...mudancas, ...venda?.mudancas, conferido: { ...lido, ...venda?.conferido } });
       anuncio.situacao = resposta.situacao;
       let aviso = comHistorico(resposta, resposta.aviso || "Anúncio atualizado.");
       let deuCerto = resposta.ok !== false && !resposta.historicoFalhou;
@@ -299,7 +318,7 @@
       mostrar();
       avisar(aviso, deuCerto ? "success" : "");
       carregarHistorico();
-      window.mlQualidade.mostrar(peca.id);
+      window.mlQualidade.mostrar(peca.id, anuncio.item_id);
     } catch (erro) {
       console.error("Erro ao editar o anúncio:", erro);
       lido = null;
@@ -311,7 +330,7 @@
   async function depoisDoPedido(resposta) {
     const entradas = await window.supabaseService.listarEntradasEstoque();
     saldo = window.supabaseService.calcularSaldoPeca(peca, entradas || []).quantidadeDisponivel;
-    if (resposta.situacao) anuncio.situacao = resposta.situacao;
+    window.mlAnuncios.aplicar(anuncios, peca.id, resposta);
     mostrar();
     carregarHistorico();
   }
@@ -327,17 +346,25 @@
 
   async function carregar() {
     try {
-      const [dados, entradas, ativo] = await Promise.all([
+      const [dados, entradas, ativos] = await Promise.all([
         window.supabaseService.buscarPecaPorId(pecaId),
         window.supabaseService.listarEntradasEstoque(),
-        window.supabaseService.buscarAnuncioDaPeca(pecaId)
+        window.supabaseService.listarAnunciosDaPeca(pecaId)
       ]);
       if (!dados) {
         el("resumoPeca").textContent = "Peça não encontrada";
         return;
       }
       peca = dados;
-      anuncio = ativo;
+      anuncios = ativos;
+      const endereco = new URLSearchParams(window.location.search);
+      anuncio = anuncios.find(item => item.item_id && item.item_id === endereco.get("item"))
+        || anuncios.find(item => item.estado === "publicado") || anuncios[0] || null;
+      // O anúncio aberto fica no endereço: as chamadas e o recarregar usam o mesmo.
+      if (anuncio?.item_id) {
+        endereco.set("item", anuncio.item_id);
+        window.history.replaceState(null, "", `?${endereco}`);
+      }
       saldo = window.supabaseService.calcularSaldoPeca(peca, entradas || []).quantidadeDisponivel;
       el("resumoPeca").textContent = [peca.nome, peca.sku].filter(Boolean).join(" · ");
       if (!anuncio) {

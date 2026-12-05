@@ -1,0 +1,39 @@
+/* Prévia: vários anúncios da mesma peça. */
+.previa__titulo {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: var(--fs-small);
+}
+
+.page .irmaos {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
+.irmaos__lista {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.irmaos__item {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+  font-size: var(--fs-small);
+}
+
+.irmaos__item[aria-current="true"] {
+  border-color: var(--accent);
+  background: var(--surface-sunken);
+}

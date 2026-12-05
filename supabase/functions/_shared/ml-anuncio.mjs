@@ -7,6 +7,7 @@
 // Mercado Livre sem baixa no Pátio, aumentar exige o clique em "igualar". "segurar" (estoque a
 // decidir) só reduz a quantidade ou pausa. "editar" só muda o que
 // a pessoa alterou, e recusa se o anúncio mudou no Mercado Livre depois da leitura que ela viu.
+// Uma peça pode ter vários anúncios: "itemId" escolhe um; sem ele, as ações de estoque valem para todos.
 // Nunca encerra nem apaga.
 import { CONTA_TESTE, chamar, conexaoAtualizada } from "./ml-regras.mjs";
 import { linhaDeTentativa, linhasDeMudanca } from "./ml-historico.mjs";
@@ -15,6 +16,7 @@ import { lerCampos, lerSecoes, montarPassos, retratoDosCampos } from "./ml-edita
 const TEMPO_ENVIO_MS = 30 * 1000;
 const MAX_DESCRICAO = 5000;
 const ACOES = ["situacao", "descricao", "pausar", "reativar", "sincronizar", "igualar", "segurar", "editar"];
+const DE_ESTOQUE = ["sincronizar", "igualar", "segurar"];
 // De qual situação cada ação parte e aonde chega.
 const MUDANCAS = {
   pausar: { de: "active", para: "paused", feito: "Anúncio pausado.", jaEsta: "O anúncio já está pausado.", outra: "Só um anúncio ativo pode ser pausado." },
@@ -69,14 +71,53 @@ function temDescricao(resposta) {
   return textoDaDescricao(resposta) ? "sim" : "nao";
 }
 
-export async function consultarAnuncio({ env, banco, buscar, pedido, usuarioId = null, agora = Date.now() }) {
+export const codigoDoAnuncio = valor => (/^MLB\d+$/.test(texto(valor)) ? texto(valor) : undefined);
+
+export async function consultarAnuncio(contexto) {
+  const { banco, pedido } = contexto;
+  const pecaId = Number(pedido?.pecaId);
+  if (DE_ESTOQUE.includes(pedido?.acao) && !codigoDoAnuncio(pedido.itemId) && Number.isInteger(pecaId) && pecaId > 0) {
+    const publicados = ((await banco.lerAnunciosDaPeca?.(pecaId)) || []).filter(linha => linha.estado === "publicado" && linha.item_id);
+    if (publicados.length > 1) return emTodos(contexto, publicados);
+  }
+  return consultarUm(contexto);
+}
+
+// Um anúncio de cada vez; a falha de um não impede os outros.
+async function emTodos(contexto, publicados) {
+  const porAnuncio = [];
+  let primeiraFalha = null;
+  for (const { item_id: itemId } of publicados) {
+    const resultado = await consultarUm({ ...contexto, pedido: { ...contexto.pedido, itemId } })
+      .catch(() => falha(502, "Não foi possível ler o anúncio no Mercado Livre."));
+    if (resultado.status === 200) porAnuncio.push({ itemId, ...resultado.corpo });
+    else {
+      primeiraFalha ??= resultado;
+      porAnuncio.push({ itemId, ok: false, mudou: false, aviso: resultado.corpo.erro });
+    }
+  }
+  if (porAnuncio.every(linha => !linha.situacao)) return primeiraFalha;
+  return {
+    status: 200,
+    corpo: {
+      porAnuncio: porAnuncio.map(({ itemId, situacao, ok, aviso }) => ({ itemId, situacao, ok, aviso })),
+      aviso: porAnuncio.filter(linha => linha.aviso).map(linha => `${linha.itemId}: ${linha.aviso}`).join(" ") || null,
+      ok: porAnuncio.every(linha => linha.ok !== false),
+      mudou: porAnuncio.some(linha => linha.mudou),
+      confirmarAumento: porAnuncio.some(linha => linha.confirmarAumento),
+      historicoFalhou: porAnuncio.some(linha => linha.historicoFalhou)
+    }
+  };
+}
+
+async function consultarUm({ env, banco, buscar, pedido, usuarioId = null, agora = Date.now() }) {
   const pecaId = Number(pedido?.pecaId);
   const acao = pedido?.acao;
   if (!Number.isInteger(pecaId) || pecaId <= 0 || !ACOES.includes(acao)) return falha(400, "Pedido inválido.");
   const edicao = acao === "editar" ? lerEdicao(pedido) : null;
   if (edicao?.erro) return falha(400, edicao.erro);
 
-  const registro = await banco.lerAnuncioAtivo(pecaId);
+  const registro = await banco.lerAnuncioAtivo(pecaId, codigoDoAnuncio(pedido.itemId));
   if (!registro || registro.estado !== "publicado" || !/^MLB\d+$/.test(texto(registro.item_id))) {
     return falha(409, "Esta peça não tem anúncio publicado.");
   }

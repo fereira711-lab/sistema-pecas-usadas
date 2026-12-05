@@ -282,7 +282,7 @@ test("tela: o aviso só aparece quando mudou ou falhou, e falha oferece repetir"
     const tela = carregarScript("js/ml-sincronizar.js", { elementos: { avisoAnuncio: caixa } });
     let chamadas = 0;
     tela.supabaseService = {
-      async buscarAnuncioDaPeca() { return "anuncio" in caso ? caso.anuncio : { estado: "publicado" }; },
+      async listarAnunciosDaPeca() { return "anuncio" in caso ? (caso.anuncio ? [caso.anuncio] : []) : [{ estado: "publicado" }]; },
       async chamarFuncao() { chamadas += 1; if (caso.erro) throw new Error(caso.erro); return caso.resposta; }
     };
     tela.console = { error() {} };
@@ -341,7 +341,7 @@ test("tela: depois de uma entrada nova, ajusta o anúncio ao estoque e mostra os
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "ml-sincronizar.js"), "utf8"), tela);
   let chamadas = 0;
   tela.supabaseService = {
-    async buscarAnuncioDaPeca() { return { peca_id: 7, estado: "publicado", situacao: { status: "paused", quantidade: 1 } }; },
+    async listarAnunciosDaPeca() { return [{ peca_id: 7, estado: "publicado", situacao: { status: "paused", quantidade: 1 } }]; },
     async listarEntradasEstoque() { return []; },
     calcularSaldoPeca: () => ({ quantidadeDisponivel: 2 }),
     async chamarFuncao(nome, pedido) { chamadas += 1; assert.equal(pedido.acao, "sincronizar"); return { situacao: { status: "paused", quantidade: 1 }, aviso: "Recado do ajuste." }; }
@@ -741,4 +741,57 @@ test("estoque zerado: se o Mercado Livre recusa a quantidade 0, só pausa; pausa
   const { mlCamposAnuncio } = carregarScript("js/ml-campos-anuncio.js");
   const noAnuncio = (status, quantidade) => mlCamposAnuncio.texto("noanuncio", { situacao: { status, quantidade } });
   assert.deepEqual([noAnuncio("paused", 1), noAnuncio("paused", 0), noAnuncio("active", 2)], ["0 à venda (pausado)", "0", "2"]);
+});
+
+// Dois anúncios da mesma peça, cada um com a própria situação no Mercado Livre.
+function doisAnuncios({ saldo, quantidade = 3, status = "active" }) {
+  const item = () => [200, { ...NO_ML, status, sub_status: [], available_quantity: quantidade, sold_quantity: 0 }];
+  const primeiro = cenario({ registro: COM_LEITURA, item: item(), saldo });
+  const segundo = cenario({ registro: { ...COM_LEITURA, id: 4, item_id: "MLB111" }, item: item(), saldo });
+  const registros = [{ ...COM_LEITURA, estado: "publicado", item_id: "MLB999" }, { ...COM_LEITURA, id: 4, estado: "publicado", item_id: "MLB111" }];
+  Object.assign(primeiro.banco, {
+    async lerAnunciosDaPeca() { return registros; },
+    async lerAnuncioAtivo(pecaId, itemId) { return registros.find(linha => linha.item_id === itemId) ?? null; }
+  });
+  const buscar = (url, opcoes) => (url.includes("MLB111") ? segundo : primeiro).buscar(url, opcoes);
+  return { primeiro, segundo, banco: primeiro.banco, buscar };
+}
+
+test("vários anúncios: o estoque vale para todos; escolhendo um, só ele muda", async () => {
+  const { consultarAnuncio } = await importar("ml-anuncio.mjs");
+  const todos = doisAnuncios({ saldo: 2 });
+  const pedir = pedido => consultarAnuncio({ env: ENV, banco: todos.banco, buscar: todos.buscar, pedido: { pecaId: 7, ...pedido } });
+
+  const { corpo } = await pedir({ acao: "sincronizar" });
+  assert.deepEqual(corpo.porAnuncio.map(linha => linha.itemId), ["MLB999", "MLB111"]);
+  for (const falso of [todos.primeiro, todos.segundo]) assert.deepEqual(falso.escritas().map(chamada => chamada.corpo), [{ available_quantity: 2 }]);
+  assert.match(corpo.aviso, /MLB999: .*MLB111: /);
+
+  await pedir({ acao: "pausar", itemId: "MLB111" });
+  assert.equal(todos.primeiro.escritas().length, 1);
+  assert.equal(todos.segundo.escritas().length, 2);
+
+  // Sem dizer qual, uma ação que não é de estoque não escolhe sozinha.
+  assert.equal((await pedir({ acao: "pausar" })).status, 409);
+});
+
+test("vários anúncios: depois da venda em um, os outros só reduzem ou pausam", async () => {
+  const modulo = await importar("ml-notificacao.mjs");
+  for (const [saldo, quantidade, escritas] of [[2, 3, [{ available_quantity: 2 }]], [0, 1, [{ available_quantity: 0 }]], [5, 1, []]]) {
+    const todos = doisAnuncios({ saldo, quantidade });
+    Object.assign(todos.banco, {
+      async guardarAviso(linha) { return { id: 1, tentativas: 0, ...linha }; },
+      async marcarAviso() {},
+      async registrarPedido() {},
+      async lerAnuncioPorItem(itemId) { return itemId === "MLB999" ? { id: 3, peca_id: 7, item_id: "MLB999" } : null; }
+    });
+    const pedido = { id: 55, status: "paid", seller: { id: 3683311088 }, order_items: [{ item: { id: "MLB999" }, quantity: 1, unit_price: 120 }] };
+    const buscar = async (url, opcoes) => new URL(url).pathname === "/orders/55" ? { status: 200, json: async () => pedido } : todos.buscar(url, opcoes);
+    const contexto = { env: ENV, banco: todos.banco, buscar };
+    const aviso = await modulo.receberAviso({ ...contexto, corpo: { topic: "orders_v2", resource: "/orders/55", user_id: 3683311088, application_id: "app" } });
+
+    assert.equal(await modulo.processarAviso(contexto, aviso), true);
+    assert.equal(todos.primeiro.escritas().length, 0, "o anúncio vendido só é lido");
+    assert.deepEqual(todos.segundo.escritas().map(chamada => chamada.corpo), escritas, `saldo ${saldo}`);
+  }
 });

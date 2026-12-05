@@ -208,10 +208,19 @@ function pertenceAPeca(registro, produto, pecaId) {
 // Peça já anunciada: o botão abre direto o anúncio (mesmo sem estoque). Se a leitura falhar,
 // continua apontando para a postagem, que também leva ao anúncio.
 async function apontarParaAnuncio(link, pecaId) {
+  // Escondido antes da leitura = peça vendida: não oferece criar outro.
+  const vendida = link.hidden;
   try {
-    if (!await window.supabaseService?.buscarAnuncioDaPeca?.(pecaId)) return;
-    link.textContent = "Ver anúncio";
+    const anuncios = await window.supabaseService?.listarAnunciosDaPeca?.(pecaId);
+    if (!anuncios?.length) return;
+    link.textContent = anuncios.length > 1 ? `Ver anúncios (${anuncios.length})` : "Ver anúncio";
     link.href = `anuncio.html?pecaId=${encodeURIComponent(pecaId)}`;
+    // Com envio sem confirmação a peça fica travada para outro anúncio.
+    const outro = document.getElementById("linkOutroAnuncio");
+    if (outro && !vendida && anuncios.every(anuncio => anuncio.estado === "publicado")) {
+      outro.href = `anunciar.html?pecaId=${encodeURIComponent(pecaId)}&outro=1`;
+      outro.hidden = false;
+    }
     link.hidden = false;
   } catch (erro) {
     console.error("Erro ao ler o anúncio da peça:", erro);

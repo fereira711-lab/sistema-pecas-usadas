@@ -192,7 +192,7 @@ export async function publicarAnuncio({ env, banco, buscar, pedido, usuarioId, a
     enviado: { anuncio, descricao },
     criado_por: usuarioId
   });
-  if (!registro) return falha(409, "Esta peça já tem um anúncio publicado ou aguardando conferência.");
+  if (!registro) return falha(409, "Há um envio desta peça em andamento ou sem confirmação. Nada foi enviado.");
 
   const resposta = await enviar("/items", anuncio);
   const itemId = texto(resposta.corpo?.id);

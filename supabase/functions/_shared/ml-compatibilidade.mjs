@@ -277,7 +277,7 @@ export async function tratarCompatibilidade({ env, banco, buscar, pedido, agora 
   const acao = pedido?.acao;
   if (!Number.isInteger(pecaId) || pecaId <= 0 || !["conferir", "enviar", "alterar", "remover", "origem", "copiar"].includes(acao)) return falha(400, "Pedido inválido.");
 
-  const registro = await banco.lerEnvioDeVeiculos(pecaId);
+  const registro = await banco.lerEnvioDeVeiculos(pecaId, /^MLB\d+$/.test(String(pedido.itemId)) ? pedido.itemId : undefined);
   if (!registro || registro.estado !== "publicado" || !/^MLB\d+$/.test(texto(registro.item_id))) {
     return falha(409, "Esta peça não tem anúncio publicado.");
   }

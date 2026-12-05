@@ -222,7 +222,7 @@ function descreverGrupo(grupo, dados) {
             criarCelulaPeca(pecaPorId.get(Number(item.peca_id))),
             celula(`${{ cancelado: "Cancelado", aguardando_devolucao: "Aguardando a devolução chegar" }[item.situacao] || "Pago sem estoque"} (${item.quantidade} un.)`)
           ],
-          acao: { texto: "Decidir", href: `anuncio.html?pecaId=${encodeURIComponent(item.peca_id)}` }
+          acao: { texto: "Decidir", href: `anuncio.html?pecaId=${encodeURIComponent(item.peca_id)}${item.item_id ? `&item=${encodeURIComponent(item.item_id)}` : ""}` }
         }))
       };
     case "venda-mercado-livre":
@@ -244,7 +244,7 @@ function descreverGrupo(grupo, dados) {
               celula(ultima.item_id || "—", "mono cell-nowrap"),
               celula(venda ? historico.descrever(ultima).texto : campos.join(", "))
             ],
-            acao: { texto: "Ver histórico", href: `anuncio.html?pecaId=${encodeURIComponent(item.pecaId)}&aba=historico` },
+            acao: { texto: "Ver histórico", href: `anuncio.html?pecaId=${encodeURIComponent(item.pecaId)}${ultima.item_id ? `&item=${encodeURIComponent(ultima.item_id)}` : ""}&aba=historico` },
             // As linhas do histórico que este alerta resume.
             vistos: item.linhas.map(registro => registro.id)
           };

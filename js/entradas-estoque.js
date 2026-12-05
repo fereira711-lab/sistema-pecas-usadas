@@ -178,13 +178,20 @@ function renderizarFiltroOrigens() {
   filtroOrigemEntradas.value = origens.has(Number(atual)) ? atual : "";
 }
 
-// O anúncio é da peça: o estoque considerado é o total dela, não o desta entrada.
+// Os anúncios são da peça: o estoque considerado é o total dela, não o desta entrada.
 function renderizarMercadoLivre(pecaId) {
   if (!window.mlAnuncios || !anunciosCarregados) return '<span class="cell-muted">Indisponível</span>';
-  const anuncio = anunciosCarregados.find(item => Number(item.peca_id) === pecaId);
+  const anuncios = anunciosCarregados.filter(item => Number(item.peca_id) === pecaId);
+  const [anuncio] = anuncios;
   const saldo = window.supabaseService.calcularSaldoPeca({ id: pecaId }, entradasCarregadas).quantidadeDisponivel;
   if (!anuncio) {
     return pecaId && saldo > 0 ? `<a class="btn btn--secondary btn--compact" href="anunciar.html?pecaId=${pecaId}">Postar</a>` : "—";
+  }
+  if (anuncios.length > 1) {
+    return `<div class="celula-anuncio">
+    <span class="pill pill--neutral">${escaparHtml(window.mlAnuncios.resumo(anuncios, saldo))}</span>
+    <span class="row-actions"><a class="btn btn--quiet btn--compact" href="${window.mlAnuncios.endereco(pecaId)}">Ver anúncios (${anuncios.length})</a></span>
+  </div>`;
   }
   const situacao = window.mlAnuncios.classificar(anuncio, saldo);
   return `<div class="celula-anuncio">
@@ -325,9 +332,8 @@ if (tabelaEntradas) {
 
   window.mlAnuncios?.ligar(tabelaEntradas, {
     avisar(texto) { mensagemEntradasEstoque.textContent = texto; },
-    concluir(pecaId, resposta) {
-      anunciosCarregados.filter(item => Number(item.peca_id) === pecaId)
-        .forEach(item => { item.situacao = resposta.situacao; });
+    concluir(pecaId, resposta, itemId) {
+      window.mlAnuncios.aplicar(anunciosCarregados, pecaId, resposta, itemId);
       renderizarLista();
     }
   });

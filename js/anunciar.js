@@ -19,12 +19,15 @@
   const botaoPublicar = el("botaoPublicar");
   const regras = window.mlAnuncioRegras;
   const pecaId = Number(new URLSearchParams(window.location.search).get("pecaId"));
+  // Peça já anunciada só entra aqui por "Criar outro anúncio".
+  const outro = new URLSearchParams(window.location.search).get("outro") === "1";
 
   let peca = null;
   let saldo = 0;
   let detalhes = null;
   let pedidoCategoria = 0;
   let semConfirmacao = false;
+  let anteriores = [];
   let enviando = false;
   let fotos = [];
   const camposMedida = [...document.querySelectorAll("[data-medida]")];
@@ -122,9 +125,23 @@
   }
 
   // Peça já anunciada não volta à postagem: vai para a tela do anúncio. O recado aparece lá.
-  function abrirAnuncio(recado) {
+  function abrirAnuncio(recado, itemId) {
     if (recado) window.sessionStorage.setItem("ml:recadoAnuncio", JSON.stringify({ pecaId: peca.id, ...recado }));
-    window.location.replace(`anuncio.html?pecaId=${encodeURIComponent(peca.id)}`);
+    window.location.replace(`anuncio.html?pecaId=${encodeURIComponent(peca.id)}${itemId ? `&item=${encodeURIComponent(itemId)}` : ""}`);
+  }
+
+  // O que a peça já tem no Mercado Livre, para a pessoa não repetir sem perceber.
+  function mostrarAnteriores() {
+    el("avisoRepetido").hidden = !anteriores.length;
+    if (!anteriores.length) return;
+    const tipos = { gold_special: "Clássico", gold_pro: "Premium", free: "Grátis" };
+    const linhas = anteriores.map(item => {
+      const preco = item.situacao?.preco;
+      return [tipos[item.situacao?.tipo || item.tipo] || "Anúncio", typeof preco === "number" ? window.moedaUtils.formatarMoedaBR(preco) : "",
+        item.situacao?.status === "paused" ? "(pausado)" : "", item.item_id].filter(Boolean).join(" ");
+    });
+    el("tituloRepetido").textContent = anteriores.length === 1 ? "Já existe 1 anúncio desta peça" : `Já existem ${anteriores.length} anúncios desta peça`;
+    el("listaRepetido").textContent = linhas.join(" · ");
   }
 
   function dadosDoEnvio() {
@@ -186,7 +203,7 @@
         avisar("O Mercado Livre recusou o anúncio. Nada foi criado.");
         el("resultadoPublicacao").innerHTML = `<ul>${resposta.erros.map(item => `<li>${escaparHtml(item)}</li>`).join("")}</ul>`;
       } else if (resposta.estado === "publicado") {
-        abrirAnuncio({ texto: resposta.aviso || "Anúncio publicado.", tipo: resposta.aviso ? "" : "success" });
+        abrirAnuncio({ texto: resposta.aviso || "Anúncio publicado.", tipo: resposta.aviso ? "" : "success" }, resposta.itemId);
       } else {
         abrirAnuncio({ texto: "O envio ficou sem confirmação.", tipo: "" });
       }
@@ -195,7 +212,8 @@
       avisar(erro.message || "Não foi possível publicar.");
       // Sem resposta da função não prova que nada saiu: a situação é relida no banco.
       try {
-        if (await window.supabaseService.buscarAnuncioDaPeca(peca.id)) abrirAnuncio({ texto: erro.message || "O envio ficou sem confirmação.", tipo: "" });
+        const novo = (await window.supabaseService.listarAnunciosDaPeca(peca.id)).find(item => !anteriores.some(velho => velho.id === item.id));
+        if (novo) abrirAnuncio({ texto: erro.message || "O envio ficou sem confirmação.", tipo: "" }, novo.item_id);
       } catch {
         semConfirmacao = true;
         el("resultadoPublicacao").innerHTML = `<p><span class="pill pill--warning">Aguardando conferência</span> O envio ficou sem confirmação. Não publique de novo: confira antes no Mercado Livre.</p>`;
@@ -461,7 +479,10 @@
         return;
       }
       peca = dados;
-      if (await window.supabaseService.buscarAnuncioDaPeca(peca.id)) return abrirAnuncio();
+      anteriores = await window.supabaseService.listarAnunciosDaPeca(peca.id);
+      // Envio sem confirmação trava a peça.
+      if (anteriores.length && (!outro || anteriores.some(item => item.estado !== "publicado"))) return abrirAnuncio();
+      mostrarAnteriores();
       saldo = window.supabaseService.calcularSaldoPeca(peca, entradas).quantidadeDisponivel;
       el("voltarPeca").href = `detalhes-produto.html?pecaId=${encodeURIComponent(peca.id)}`;
       el("resumoPeca").textContent = [
